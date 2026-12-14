@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ 'Объект #%d — изменить'|format(o.id) if o else 'Новый объект' }}</h1>
+<form method="post" class="card">
+  <div class="form2">
+    <div><label>Клиент (ФИО)</label><input name="client_name" value="{{ o.client_name if o }}" required></div>
+    <div><label>Телефон</label><input name="phone" type="tel" value="{{ o.phone if o }}" placeholder="+998 90 123 45 67"></div>
+  </div>
+  <label>Адрес</label><input name="address" value="{{ o.address if o }}">
+  <div class="form2">
+    <div><label>Мощность, кВт</label><input name="kw" inputmode="decimal" value="{{ '%g'|format(o.kw) if o and o.kw }}"></div>
+    <div><label>Цена договора</label><input name="price" inputmode="decimal" value="{{ '%.0f'|format(o.price) if o and o.price }}"></div>
+  </div>
+  {% if not o %}
+  <label>Предоплата (если получили)</label><input name="prepay" inputmode="decimal" placeholder="0">
+  {% endif %}
+  <div class="form2">
+    {% for k, label in KINDS.items() %}
+    <div><label>{{ label }}</label>
+      <select name="{{ k }}_team_id">
+        <option value="">— не назначено —</option>
+        {% for t in teams[k] %}
+        <option value="{{ t.id }}" {{ 'selected' if o and o[k ~ '_team_id']==t.id }}>{{ t.name }}</option>
+        {% endfor %}
+      </select></div>
+    {% endfor %}
+    {% if o %}
+    <div><label>Этап (ручная правка, без уведомлений)</label>
+      <select name="status">
+        {% for k, l in STATUSES.items() %}<option value="{{ k }}" {{ 'selected' if o.status==k }}>{{ l }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+  </div>
+  <label>Заметка</label><textarea name="note" rows="2">{{ o.note if o and o.note }}</textarea>
+  <p class="row"><button class="btn">Сохранить</button>
+  <a class="btn sec" href="{{ '/objects/%d'|format(o.id) if o else '/' }}">Отмена</a></p>
+  {% if not teams.welding and not teams.electric %}<p class="mute">Сначала создайте бригады на странице «Бригады».</p>{% endif %}
+</form>
+{% endblock %}

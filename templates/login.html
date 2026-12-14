@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:360px;margin:60px auto">
+  <h1>☀ Вход</h1>
+  <form method="post" action="/login">
+    <label>Пароль руководителя</label>
+    <input type="password" name="password" autofocus required>
+    <p><button class="btn" style="width:100%">Войти</button></p>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+"""Запуск: uvicorn main:app --host 0.0.0.0 --port 8000
+Поднимает одновременно веб-панель и Telegram-бота."""
+import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from aiogram import Bot, Dispatcher  # noqa: E402
+from aiogram.fsm.storage.memory import MemoryStorage  # noqa: E402
+
+import bot as botmod  # noqa: E402
+import db  # noqa: E402
+import web  # noqa: E402
+
+logging.basicConfig(level=logging.INFO)
+state = {"bot": None}
+
+
+@asynccontextmanager
+async def lifespan(app):
+    db.init()
+    task = None
+    token = os.getenv("BOT_TOKEN")
+    if token:
+        b = Bot(token)
+        dp = Dispatcher(storage=MemoryStorage())
+        dp.include_router(botmod.router)
+        botmod.BOT_USERNAME = (await b.get_me()).username
+        state["bot"] = b
+        task = asyncio.create_task(dp.start_polling(b, handle_signals=False))
+    else:
+        logging.warning("BOT_TOKEN не задан — работает только веб-панель")
+    yield
+    if task:
+        task.cancel()
+        await state["bot"].session.close()
+
+
+app = web.create_app(lifespan, lambda: state["bot"])

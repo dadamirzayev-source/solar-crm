@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Бригады и сотрудники</h1>
+
+<div class="card">
+  <h2>Новая бригада</h2>
+  <form method="post" action="/teams" class="row">
+    <input name="name" placeholder="Например: Сварщики №1" required style="flex:2;min-width:180px">
+    <select name="kind" style="flex:1;min-width:150px">{% for k, l in KINDS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+    <button class="btn">Создать</button>
+  </form>
+  <p class="mute">Каждому рабочему отправьте ссылку его бригады. Он откроет её, нажмёт «Старт» — и сразу попадёт в бригаду.</p>
+</div>
+
+{% for k, label in KINDS.items() %}
+<h2>{{ label }}</h2>
+{% for t in teams if t.kind == k %}
+<div class="card">
+  <div class="row between">
+    <form method="post" action="/teams/{{ t.id }}/rename" class="row" style="flex:1">
+      <input name="name" value="{{ t.name }}" style="max-width:260px;font-weight:600"><button class="btn sec sm">Переименовать</button>
+    </form>
+    <form method="post" action="/teams/{{ t.id }}/delete" onsubmit="return confirm('Удалить бригаду? История расходов сохранится.')"><button class="btn red sm">Удалить</button></form>
+  </div>
+  <label>Ссылка-приглашение</label>
+  {% if bot_username %}
+  <div class="row"><input readonly value="https://t.me/{{ bot_username }}?start={{ t.invite_code }}" onclick="this.select()" style="flex:1">
+    <form method="post" action="/teams/{{ t.id }}/regen"><button class="btn sec sm">Новая ссылка</button></form></div>
+  {% else %}<div class="mute">Код: {{ t.invite_code }} (бот не запущен — укажите BOT_TOKEN)</div>{% endif %}
+  <label>Участники</label>
+  {% for u in t.members %}
+  <div class="row between" style="padding:4px 0;border-bottom:1px solid var(--line)">
+    <span>{{ u.name }} {% if u.username %}<span class="mute">@{{ u.username }}</span>{% endif %}</span>
+    <form method="post" action="/teams/{{ t.id }}/members/{{ u.id }}/remove"><button class="btn red sm">Убрать</button></form>
+  </div>
+  {% else %}<div class="mute">Пока никого</div>{% endfor %}
+  {% if users %}
+  <form method="post" action="/teams/{{ t.id }}/members" class="row" style="margin-top:8px">
+    <select name="user_id" style="flex:1"><option value="">Добавить того, кто уже писал боту…</option>
+      {% for u in users if u.tg_id not in admin_ids %}<option value="{{ u.id }}">{{ u.name }}{% if u.username %} (@{{ u.username }}){% endif %}</option>{% endfor %}</select>
+    <button class="btn sec sm">Добавить</button>
+  </form>
+  {% endif %}
+</div>
+{% else %}<div class="card mute">Нет бригад</div>{% endfor %}
+{% endfor %}
+{% endblock %}

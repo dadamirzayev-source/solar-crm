@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row between"><h1>Объекты</h1><a class="btn" href="/objects/new">+ Новый объект</a></div>
+
+<div class="grid" style="margin-bottom:14px">
+  <div class="card stat"><div class="v">{{ all_t.price|money }}</div><div class="l">Сумма всех договоров</div></div>
+  <div class="card stat"><div class="v ok">{{ all_t.paid|money }}</div><div class="l">Получено от клиентов</div></div>
+  <div class="card stat"><div class="v debt">{{ all_t.debt|money }}</div><div class="l">Долг клиентов</div></div>
+  <div class="card stat"><div class="v">{{ all_t.spent|money }}</div><div class="l">Все расходы</div></div>
+  <div class="card stat"><div class="v">{{ all_t.profit|money }}</div><div class="l">Договоры − расходы</div></div>
+</div>
+
+<form class="row" method="get" style="margin-bottom:10px">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input name="q" value="{{ q }}" placeholder="Поиск: клиент, телефон, адрес" style="flex:1;min-width:200px">
+  <button class="btn sec">Найти</button>
+</form>
+<div class="row tabs" style="margin-bottom:14px">
+  {% for k, l in [('active','В работе'),('welding','Сварка'),('electric','Электромонтаж'),('ready','Готов к сдаче'),('closed','Сданы'),('debt','С долгом'),('all','Все')] %}
+  <a href="/?status={{ k }}&q={{ q }}" class="{{ 'on' if status==k }}">{{ l }}</a>
+  {% endfor %}
+</div>
+
+{% if objs %}
+<p class="mute">Найдено: {{ objs|length }} · {{ '%g'|format(t.kw) }} кВт · договоры {{ t.price|money }} · долг {{ t.debt|money }}</p>
+{% endif %}
+{% for o in objs %}
+<a class="card obj" href="/objects/{{ o.id }}">
+  <div class="row between">
+    <b>#{{ o.id }} {{ o.client_name }}</b>
+    <span class="badge {{ o.status }}">{{ o.status_label }}</span>
+  </div>
+  <div class="mute">📍 {{ o.address or '—' }} · 📞 {{ o.phone or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_at %} · 🚚 отгружено{% endif %}</div>
+  <div class="money">
+    <div>Договор<b>{{ o.price|money }}</b></div>
+    <div>Оплачено<b class="ok">{{ o.paid|money }}</b></div>
+    <div>Долг<b class="{{ 'debt' if o.debt > 0 }}">{{ o.debt|money }}</b></div>
+    <div>Расходы<b>{{ o.spent|money }}</b></div>
+  </div>
+</a>
+{% else %}
+<div class="card mute">Объектов нет.</div>
+{% endfor %}
+{% endblock %}

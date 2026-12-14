@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#111827">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>{% block title %}Солнечные объекты{% endblock %}</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--acc:#f59e0b;--acc2:#b45309;--ok:#15803d;--bad:#b91c1c;--blue:#1d4ed8}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:var(--blue);text-decoration:none}
+header{background:#111827;color:#fff;padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header .logo{font-weight:700;color:var(--acc)}
+header a{color:#e5e7eb}
+header nav{display:flex;gap:14px;flex:1;flex-wrap:wrap}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 14px}
+h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.stat .v{font-size:19px;font-weight:700}
+.stat .l{color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+.mute{color:var(--mute);font-size:13px}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
+.badge.welding{background:#fff7ed;color:var(--acc2)}
+.badge.electric{background:#eff6ff;color:var(--blue)}
+.badge.ready{background:#f0fdf4;color:var(--ok)}
+.badge.closed{background:#f3f4f6;color:#4b5563}
+.debt{color:var(--bad);font-weight:600}
+.ok{color:var(--ok);font-weight:600}
+input,select,textarea{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+.btn{display:inline-block;border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--acc);color:#111}
+.btn.sec{background:#e5e7eb;color:#111}
+.btn.red{background:#fee2e2;color:var(--bad)}
+.btn.green{background:#dcfce7;color:var(--ok)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.tabs a{padding:6px 12px;border-radius:99px;background:#e5e7eb;color:#111;font-size:14px}
+.tabs a.on{background:#111827;color:#fff}
+.obj{display:block;color:inherit}
+.obj:hover{border-color:var(--acc)}
+.money{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;font-size:13px}
+.money b{display:block;font-size:14px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
+th{color:var(--mute);font-weight:500;font-size:12px}
+details summary{cursor:pointer;color:var(--blue);font-size:13px}
+.form2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.flash{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 14px;border-radius:10px;margin-bottom:14px}
+form.inline{display:inline}
+@media(max-width:640px){.form2{grid-template-columns:1fr}.money{grid-template-columns:1fr 1fr}main{padding:10px}td,th{font-size:13px}}
+</style>
+</head>
+<body>
+{% if request.session.get('ok') %}
+<header>
+  <span class="logo">☀ Solar</span>
+  <nav><a href="/">Объекты</a><a href="/objects/new">+ Новый</a><a href="/?status=debt">Долги</a><a href="/teams">Бригады</a></nav>
+  <a href="/logout" class="mute">Выйти</a>
+</header>
+{% endif %}
+<main>
+{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+{% block content %}{% endblock %}
+</main>
+<script>if("serviceWorker" in navigator && window.isSecureContext){navigator.serviceWorker.register("/sw.js")}</script>
+</body>
+</html>

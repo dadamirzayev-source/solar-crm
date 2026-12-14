@@ -1,0 +1,265 @@
+"""Веб-панель руководителя (работает на ПК и в телефоне)."""
+import os
+import secrets
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, FastAPI, Form, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.sessions import SessionMiddleware
+
+import bot as botmod
+import db
+
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+
+
+class LoginRequired(Exception):
+    pass
+
+
+def auth(request: Request):
+    if not request.session.get("ok"):
+        raise LoginRequired()
+
+
+def num(v, default=0.0):
+    try:
+        return float(str(v).replace(" ", "").replace(" ", "").replace(",", ".")) if str(v).strip() else default
+    except ValueError:
+        return default
+
+
+def int_or_none(v):
+    return int(v) if v and str(v).isdigit() else None
+
+
+def back(url):
+    return RedirectResponse(url, status_code=303)
+
+
+def create_app(lifespan, get_bot):
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY") or secrets.token_hex(32),
+                       max_age=60 * 60 * 24 * 30, https_only=os.getenv("HTTPS_ONLY") == "1")
+    tpl = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+    tpl.env.filters["money"] = botmod.money
+    tpl.env.globals.update(STATUSES=db.STATUSES, KINDS=db.KINDS, CATEGORIES=db.CATEGORIES)
+
+    def render(request, name, **ctx):
+        flash = request.session.pop("flash", None)
+        return tpl.TemplateResponse(request, name, {"flash": flash, **ctx})
+
+    def flash(request, text):
+        request.session["flash"] = text
+
+    static_dir = Path(__file__).parent / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    @app.get("/sw.js")
+    async def service_worker():
+        return FileResponse(static_dir / "sw.js", media_type="application/javascript")
+
+    @app.exception_handler(LoginRequired)
+    async def _login_required(request, exc):
+        return back("/login")
+
+    @app.get("/login")
+    async def login_page(request: Request):
+        return render(request, "login.html")
+
+    @app.post("/login")
+    async def login(request: Request, password: str = Form(...)):
+        if ADMIN_PASSWORD and secrets.compare_digest(password, ADMIN_PASSWORD):
+            request.session["ok"] = True
+            return back("/")
+        flash(request, "Неверный пароль")
+        return back("/login")
+
+    @app.get("/logout")
+    async def logout(request: Request):
+        request.session.clear()
+        return back("/login")
+
+    r = APIRouter(dependencies=[Depends(auth)])
+
+    # ---------- объекты ----------
+    @r.get("/")
+    async def dashboard(request: Request, status: str = "active", q: str = ""):
+        if status == "active":
+            objs = db.list_objects(active_only=True, search=q or None)
+        elif status == "all":
+            objs = db.list_objects(search=q or None)
+        elif status == "debt":
+            objs = [o for o in db.list_objects(search=q or None) if o["debt"] > 0]
+        else:
+            objs = db.list_objects(status=status, search=q or None)
+        return render(request, "dashboard.html", objs=objs, t=db.totals(objs),
+                      all_t=db.totals(db.list_objects()), status=status, q=q)
+
+    def teams_by_kind():
+        return {k: db.list_teams(kind=k) for k in db.KINDS}
+
+    def obj_data(form):
+        return {
+            "client_name": form.get("client_name", "").strip(),
+            "phone": form.get("phone", "").strip(),
+            "address": form.get("address", "").strip(),
+            "kw": num(form.get("kw")),
+            "price": num(form.get("price")),
+            "note": form.get("note", "").strip(),
+            "welding_team_id": int_or_none(form.get("welding_team_id")),
+            "electric_team_id": int_or_none(form.get("electric_team_id")),
+            "supply_team_id": int_or_none(form.get("supply_team_id")),
+        }
+
+    @r.get("/objects/new")
+    async def new_object(request: Request):
+        return render(request, "object_form.html", o=None, teams=teams_by_kind())
+
+    @r.post("/objects/new")
+    async def create_object(request: Request):
+        form = await request.form()
+        oid = db.create_object(obj_data(form))
+        prepay = num(form.get("prepay"))
+        if prepay > 0:
+            db.add_payment(oid, prepay, "Предоплата")
+        o = db.get_object(oid)
+        b = get_bot()
+        if b:  # сообщаем назначенным бригадам о новом объекте
+            text = (f"🆕 Новый объект {botmod.obj_title(o)}\n📞 {o['phone'] or '-'}\n⚡ {o['kw'] or 0:g} кВт")
+            for k in db.KINDS:
+                await botmod.send_many(b, db.team_tg_ids(o[f"{k}_team_id"]), text)
+        flash(request, "Объект создан")
+        return back(f"/objects/{oid}")
+
+    @r.get("/objects/{oid}")
+    async def object_page(request: Request, oid: int):
+        o = db.get_object(oid)
+        if not o:
+            return back("/")
+        exps = db.object_expenses(oid)
+        by_team = {}
+        for e in exps:
+            key = e["team_name"] or "Руководитель"
+            by_team[key] = by_team.get(key, 0) + e["amount"]
+        acts = [(a, botmod.ACTIONS[a][0]) for a in botmod.available_actions(o, {}, True)]
+        return render(request, "object.html", o=o, payments=db.payments(oid), exps=exps,
+                      by_team=by_team, acts=acts, teams=teams_by_kind(),
+                      all_teams=db.list_teams(active=False))
+
+    @r.get("/objects/{oid}/edit")
+    async def edit_object_page(request: Request, oid: int):
+        return render(request, "object_form.html", o=db.get_object(oid), teams=teams_by_kind())
+
+    @r.post("/objects/{oid}/edit")
+    async def edit_object(request: Request, oid: int):
+        form = await request.form()
+        data = obj_data(form)
+        if form.get("status") in db.STATUSES:
+            data["status"] = form.get("status")
+        db.update_object(oid, data)
+        flash(request, "Сохранено")
+        return back(f"/objects/{oid}")
+
+    @r.post("/objects/{oid}/delete")
+    async def delete_object(request: Request, oid: int):
+        db.delete_object(oid)
+        flash(request, f"Объект #{oid} удалён")
+        return back("/")
+
+    @r.post("/objects/{oid}/action")
+    async def object_action(request: Request, oid: int, act: str = Form(...)):
+        o = db.get_object(oid)
+        if o and act in botmod.available_actions(o, {}, True):
+            flash(request, await botmod.apply_action(get_bot(), act, oid))
+        return back(f"/objects/{oid}")
+
+    # ---------- оплаты ----------
+    @r.post("/objects/{oid}/payments")
+    async def add_payment(request: Request, oid: int, amount: str = Form(...), note: str = Form(""),
+                          paid_at: str = Form("")):
+        a = num(amount)
+        if a:
+            db.add_payment(oid, a, note.strip(), paid_at.replace("T", " ") or None)
+            flash(request, f"Оплата {botmod.money(a)} добавлена")
+        return back(f"/objects/{oid}#payments")
+
+    @r.post("/payments/{pid}/delete")
+    async def delete_payment(request: Request, pid: int):
+        p = db.delete_payment(pid)
+        return back(f"/objects/{p['object_id']}#payments" if p else "/")
+
+    # ---------- расходы ----------
+    @r.post("/objects/{oid}/expenses")
+    async def add_expense(request: Request, oid: int, amount: str = Form(...), category: str = Form(""),
+                          comment: str = Form(""), team_id: str = Form("")):
+        a = num(amount)
+        if a:
+            db.add_expense(oid, int_or_none(team_id), None, a, category, comment.strip())
+            flash(request, f"Расход {botmod.money(a)} добавлен")
+        return back(f"/objects/{oid}#expenses")
+
+    @r.post("/expenses/{eid}/edit")
+    async def edit_expense(request: Request, eid: int, amount: str = Form(...), category: str = Form(""),
+                           comment: str = Form(""), team_id: str = Form("")):
+        e = db.get_expense(eid)
+        if e:
+            db.update_expense(eid, amount=num(amount, e["amount"]), category=category,
+                              comment=comment.strip(), team_id=int_or_none(team_id))
+            flash(request, f"Расход #{eid} изменён")
+        return back(f"/objects/{e['object_id']}#expenses" if e else "/")
+
+    @r.post("/expenses/{eid}/delete")
+    async def delete_expense(request: Request, eid: int):
+        e = db.get_expense(eid)
+        db.delete_expense(eid)
+        return back(f"/objects/{e['object_id']}#expenses" if e else "/")
+
+    # ---------- бригады ----------
+    @r.get("/teams")
+    async def teams_page(request: Request):
+        teams = db.list_teams()
+        for t in teams:
+            t["members"] = db.team_members(t["id"])
+        return render(request, "teams.html", teams=teams, users=db.all_users(),
+                      bot_username=botmod.BOT_USERNAME, admin_ids=botmod.ADMIN_IDS)
+
+    @r.post("/teams")
+    async def create_team(request: Request, name: str = Form(...), kind: str = Form(...)):
+        if kind in db.KINDS and name.strip():
+            db.create_team(name.strip(), kind)
+            flash(request, "Бригада создана — отправьте ссылку-приглашение рабочим")
+        return back("/teams")
+
+    @r.post("/teams/{tid}/rename")
+    async def rename_team(tid: int, name: str = Form(...)):
+        db.update_team(tid, name.strip())
+        return back("/teams")
+
+    @r.post("/teams/{tid}/regen")
+    async def regen(request: Request, tid: int):
+        db.regen_code(tid)
+        flash(request, "Новая ссылка создана, старая больше не работает")
+        return back("/teams")
+
+    @r.post("/teams/{tid}/delete")
+    async def delete_team(request: Request, tid: int):
+        db.deactivate_team(tid)
+        flash(request, "Бригада удалена (история расходов сохранена)")
+        return back("/teams")
+
+    @r.post("/teams/{tid}/members")
+    async def add_member(tid: int, user_id: str = Form(...)):
+        if int_or_none(user_id):
+            db.add_member(tid, int(user_id))
+        return back("/teams")
+
+    @r.post("/teams/{tid}/members/{uid}/remove")
+    async def remove_member(tid: int, uid: int):
+        db.remove_member(tid, uid)
+        return back("/teams")
+
+    app.include_router(r)
+    return app
