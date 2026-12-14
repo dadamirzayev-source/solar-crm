@@ -19,18 +19,21 @@
 - Сварщики отмечают «Сварка завершена» → автоматически уведомляются электромонтажники.
 - Электромонтажник отмечает «Монтаж завершён» → вам приходит уведомление с кнопкой «Сдан».
 
-## Запуск (на сервере VPS, Ubuntu)
-1. Создайте бота у @BotFather, скопируйте токен. Свой Telegram ID узнайте у @userinfobot.
-2. Скопируйте папку на сервер, затем:
-   ```bash
-   cp .env.example .env && nano .env      # впишите токен, свой ID, пароль
-   docker compose up -d --build
-   ```
-   Без Docker: `pip install -r requirements.txt && uvicorn main:app --host 0.0.0.0 --port 8000`
-3. Откройте `http://IP_СЕРВЕРА:8000` → войдите паролем.
-4. Страница «Бригады» → создайте бригады → отправьте каждому рабочему ссылку его бригады.
-5. Напишите боту /start сами — у вас будут кнопки «Сводка» и «Долги».
+## Установка на сервер (Ubuntu)
+```bash
+apt update && apt install -y git
+curl -fsSL https://get.docker.com | sh
+git clone https://github.com/dadamirzayev-source/solar-crm.git
+cd solar-crm
+cp .env.example .env && nano .env      # токен, ваш ID, пароль, SECRET_KEY
+docker compose up -d --build
+(crontab -l 2>/dev/null; echo "0 3 * * * $PWD/backup.sh") | crontab -   # копия базы каждую ночь
+```
+Панель: `http://IP_СЕРВЕРА:8000`
 
-**Рекомендуется** привязать домен и HTTPS (например, Caddy: `solar.вашдомен.uz { reverse_proxy localhost:8000 }`), затем поставить `HTTPS_ONLY=1`.
+## Обновление и откат
+- `./update.sh` — копия базы → новая версия с GitHub → перезапуск
+- `./rollback.sh` — вернуться на предыдущую версию (данные не трогаются)
+- Копии базы лежат в `backups/`
 
-**Бэкап:** регулярно копируйте файл `data/solar.db`.
+Данные (`data/solar.db`) и настройки (`.env`) хранятся только на сервере и на GitHub не попадают.
