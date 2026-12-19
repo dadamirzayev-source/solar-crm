@@ -1,0 +1,158 @@
+"""Переводы бота: ru — русский, uz — oʻzbek (lotin), uzc — ўзбек (кирилл)."""
+
+LANGS = {"ru": "🇷🇺 Русский", "uz": "🇺🇿 O'zbekcha", "uzc": "🇺🇿 Ўзбекча"}
+DEFAULT = "ru"
+
+T = {
+    "choose_lang": ("🌐 Выберите язык", "🌐 Tilni tanlang", "🌐 Тилни танланг"),
+    "lang_set": ("✅ Язык: Русский", "✅ Til: O'zbekcha", "✅ Тил: Ўзбекча"),
+    "btn_add": ("➕ Добавить расход", "➕ Xarajat qo'shish", "➕ Харажат қўшиш"),
+    "btn_obj": ("🏗 Мои объекты", "🏗 Obyektlarim", "🏗 Объектларим"),
+    "btn_exp": ("🧾 Мои расходы", "🧾 Xarajatlarim", "🧾 Харажатларим"),
+    "btn_sum": ("📊 Сводка", "📊 Hisobot", "📊 Ҳисобот"),
+    "btn_debt": ("💰 Долги", "💰 Qarzlar", "💰 Қарзлар"),
+    "btn_cancel": ("❌ Отмена", "❌ Bekor qilish", "❌ Бекор қилиш"),
+    "btn_lang": ("🌐 Язык", "🌐 Til", "🌐 Тил"),
+    "joined": ("✅ Вы добавлены: {team} ({kind})", "✅ Siz qo'shildingiz: {team} ({kind})",
+               "✅ Сиз қўшилдингиз: {team} ({kind})"),
+    "admin_joined": ("👤 {name} присоединился к «{team}»", "👤 {name} «{team}» ga qo'shildi",
+                     "👤 {name} «{team}» га қўшилди"),
+    "bad_invite": ("Ссылка-приглашение недействительна. Попросите новую у руководителя.",
+                   "Taklif havolasi yaroqsiz. Rahbardan yangisini so'rang.",
+                   "Таклиф ҳаволаси яроқсиз. Раҳбардан янгисини сўранг."),
+    "no_access": ("Доступа пока нет. Попросите у руководителя ссылку-приглашение в бригаду.\nВаш Telegram ID: {id}",
+                  "Hozircha ruxsat yo'q. Rahbardan brigadaga taklif havolasini so'rang.\nSizning Telegram ID: {id}",
+                  "Ҳозирча рухсат йўқ. Раҳбардан бригадага таклиф ҳаволасини сўранг.\nСизнинг Telegram ID: {id}"),
+    "hello": ("Здравствуйте, {name}!\n{role}", "Assalomu alaykum, {name}!\n{role}",
+              "Ассалому алайкум, {name}!\n{role}"),
+    "role_admin": ("Руководитель", "Rahbar", "Раҳбар"),
+    "role_team": ("Бригада: {teams}", "Brigada: {teams}", "Бригада: {teams}"),
+    "cancelled": ("Отменено", "Bekor qilindi", "Бекор қилинди"),
+    "no_access_short": ("Нет доступа.", "Ruxsat yo'q.", "Рухсат йўқ."),
+    "no_active": ("Активных объектов нет.", "Faol obyektlar yo'q.", "Фаол объектлар йўқ."),
+    "pick_obj": ("На какой объект расход?", "Xarajat qaysi obyekt uchun?", "Харажат қайси объект учун?"),
+    "no_obj_access": ("Нет доступа к объекту", "Obyektga ruxsat yo'q", "Объектга рухсат йўқ"),
+    "enter_amount": ("{obj}\n\nВведите сумму расхода (только число):",
+                     "{obj}\n\nXarajat summasini kiriting (faqat raqam):",
+                     "{obj}\n\nХаражат суммасини киритинг (фақат рақам):"),
+    "bad_amount": ("Не понял сумму. Пример: 150000", "Summa tushunarsiz. Masalan: 150000",
+                   "Сумма тушунарсиз. Масалан: 150000"),
+    "choose_cat": ("Сумма: {amount}\nВыберите категорию:", "Summa: {amount}\nToifani tanlang:",
+                   "Сумма: {amount}\nТоифани танланг:"),
+    "enter_comment": ("Напишите комментарий (что купили / за что):",
+                      "Izoh yozing (nima sotib oldingiz / nima uchun):",
+                      "Изоҳ ёзинг (нима сотиб олдингиз / нима учун):"),
+    "no_comment": ("Без комментария", "Izohsiz", "Изоҳсиз"),
+    "saved": ("✅ Расход сохранён\n{line}", "✅ Xarajat saqlandi\n{line}", "✅ Харажат сақланди\n{line}"),
+    "if_mistake": ("Если ошиблись:", "Xato qilgan bo'lsangiz:", "Хато қилган бўлсангиз:"),
+    "btn_edit": ("✏️ Изменить", "✏️ O'zgartirish", "✏️ Ўзгартириш"),
+    "admin_new_exp": ("💸 Новый расход от {name} ({team})\n{line}", "💸 {name} ({team}) dan yangi xarajat\n{line}",
+                      "💸 {name} ({team}) дан янги харажат\n{line}"),
+    "edited": (" (изм.)", " (o'zg.)", " (ўзг.)"),
+    "no_expenses": ("Расходов пока нет.", "Hozircha xarajatlar yo'q.", "Ҳозирча харажатлар йўқ."),
+    "last_exp": ("Последние расходы ({n}), сумма: {total}", "Oxirgi xarajatlar ({n}), jami: {total}",
+                 "Охирги харажатлар ({n}), жами: {total}"),
+    "cant_edit": ("Изменить нельзя", "O'zgartirib bo'lmaydi", "Ўзгартириб бўлмайди"),
+    "e_amount": ("💵 Сумма", "💵 Summa", "💵 Сумма"),
+    "e_comment": ("📝 Комментарий", "📝 Izoh", "📝 Изоҳ"),
+    "e_cat": ("🏷 Категория", "🏷 Toifa", "🏷 Тоифа"),
+    "e_del": ("🗑 Удалить", "🗑 O'chirish", "🗑 Ўчириш"),
+    "new_amount": ("Новая сумма:", "Yangi summa:", "Янги сумма:"),
+    "new_comment": ("Новый комментарий:", "Yangi izoh:", "Янги изоҳ:"),
+    "new_cat": ("Новая категория:", "Yangi toifa:", "Янги тоифа:"),
+    "amount_changed": ("✅ Сумма изменена", "✅ Summa o'zgartirildi", "✅ Сумма ўзгартирилди"),
+    "comment_changed": ("✅ Комментарий изменён", "✅ Izoh o'zgartirildi", "✅ Изоҳ ўзгартирилди"),
+    "cat_changed": ("✅ Категория изменена", "✅ Toifa o'zgartirildi", "✅ Тоифа ўзгартирилди"),
+    "del_ask": ("Удалить расход #{id}?", "#{id} xarajat o'chirilsinmi?", "#{id} харажат ўчирилсинми?"),
+    "yes_del": ("Да, удалить", "Ha, o'chirish", "Ҳа, ўчириш"),
+    "no": ("Нет", "Yo'q", "Йўқ"),
+    "deleted": ("🗑 Расход #{id} удалён", "🗑 #{id} xarajat o'chirildi", "🗑 #{id} харажат ўчирилди"),
+    "cant_delete": ("Удалить нельзя", "O'chirib bo'lmaydi", "Ўчириб бўлмайди"),
+    "stage": ("Этап: {stage}", "Bosqich: {stage}", "Босқич: {stage}"),
+    "shipped_mark": (" · 🚚 отгружено", " · 🚚 jo'natildi", " · 🚚 жўнатилди"),
+    "team_spent": ("Расходы вашей бригады: {sum}", "Brigadangiz xarajatlari: {sum}",
+                   "Бригадангиз харажатлари: {sum}"),
+    "admin_card": ("Договор: {price}\nОплачено: {paid}\nДолг клиента: {debt}\nРасходы: {spent}",
+                   "Shartnoma: {price}\nTo'langan: {paid}\nMijoz qarzi: {debt}\nXarajatlar: {spent}",
+                   "Шартнома: {price}\nТўланган: {paid}\nМижоз қарзи: {debt}\nХаражатлар: {spent}"),
+    "kw": ("кВт", "kVt", "кВт"),
+    "currency": ("сум", "so'm", "сўм"),
+    "act_ship": ("🚚 Панели отгружены", "🚚 Panellar jo'natildi", "🚚 Панеллар жўнатилди"),
+    "act_weld": ("✅ Сварка завершена", "✅ Payvandlash tugadi", "✅ Пайвандлаш тугади"),
+    "act_elec": ("✅ Монтаж завершён", "✅ Montaj tugadi", "✅ Монтаж тугади"),
+    "act_close": ("🏁 Объект сдан", "🏁 Obyekt topshirildi", "🏁 Объект топширилди"),
+    "confirm": ("Подтвердите: {act} (объект #{id})", "Tasdiqlang: {act} (obyekt #{id})",
+                "Тасдиқланг: {act} (объект #{id})"),
+    "btn_confirm": ("Подтверждаю", "Tasdiqlayman", "Тасдиқлайман"),
+    "btn_no": ("Отмена", "Bekor qilish", "Бекор қилиш"),
+    "not_available": ("Действие уже недоступно", "Bu amal endi mavjud emas", "Бу амал энди мавжуд эмас"),
+    "res_not_found": ("Объект не найден", "Obyekt topilmadi", "Объект топилмади"),
+    "res_shipped": ("Отметка об отгрузке сохранена", "Jo'natish belgisi saqlandi", "Жўнатиш белгиси сақланди"),
+    "res_weld_closed": ("Этап сварки уже закрыт", "Payvandlash bosqichi allaqachon yopilgan",
+                        "Пайвандлаш босқичи аллақачон ёпилган"),
+    "res_weld_done": ("Сварка завершена, электромонтажники уведомлены",
+                      "Payvandlash tugadi, elektromontajchilarga xabar yuborildi",
+                      "Пайвандлаш тугади, электромонтажчиларга хабар юборилди"),
+    "res_not_elec": ("Сейчас не этап электромонтажа", "Hozir elektromontaj bosqichi emas",
+                     "Ҳозир электромонтаж босқичи эмас"),
+    "res_elec_done": ("Монтаж завершён, руководитель уведомлён", "Montaj tugadi, rahbarga xabar yuborildi",
+                      "Монтаж тугади, раҳбарга хабар юборилди"),
+    "res_closed": ("Объект сдан", "Obyekt topshirildi", "Объект топширилди"),
+    "n_shipped": ("🚚 Панели для объекта {obj} отгружены со склада ({actor}).",
+                  "🚚 {obj} obyekti uchun panellar ombordan jo'natildi ({actor}).",
+                  "🚚 {obj} объекти учун панеллар омбордан жўнатилди ({actor})."),
+    "n_weld_to_elec": ("🔔 Сварка завершена — можно начинать электромонтаж\n{obj}\n📞 {phone}\n⚡ {kw}",
+                       "🔔 Payvandlash tugadi — elektromontajni boshlash mumkin\n{obj}\n📞 {phone}\n⚡ {kw}",
+                       "🔔 Пайвандлаш тугади — электромонтажни бошлаш мумкин\n{obj}\n📞 {phone}\n⚡ {kw}"),
+    "n_weld_admin": ("✅ {actor}: сварка завершена на {obj}", "✅ {actor}: {obj} da payvandlash tugadi",
+                     "✅ {actor}: {obj} да пайвандлаш тугади"),
+    "n_elec_admin": ("🏁 Монтаж завершён ({actor}). Объект готов к сдаче:\n{obj}\nДоговор: {price}\nОплачено: {paid}\nОстаток клиента: {debt}",
+                     "🏁 Montaj tugadi ({actor}). Obyekt topshirishga tayyor:\n{obj}\nShartnoma: {price}\nTo'langan: {paid}\nMijoz qoldig'i: {debt}",
+                     "🏁 Монтаж тугади ({actor}). Объект топширишга тайёр:\n{obj}\nШартнома: {price}\nТўланган: {paid}\nМижоз қолдиғи: {debt}"),
+    "btn_mark_closed": ("🏁 Отметить «Сдан»", "🏁 «Topshirildi» deb belgilash", "🏁 «Топширилди» деб белгилаш"),
+    "n_new_object": ("🆕 Новый объект {obj}\n📞 {phone}\n⚡ {kw}", "🆕 Yangi obyekt {obj}\n📞 {phone}\n⚡ {kw}",
+                     "🆕 Янги объект {obj}\n📞 {phone}\n⚡ {kw}"),
+    "sum_title": ("📊 Сводка", "📊 Hisobot", "📊 Ҳисобот"),
+    "sum_body": ("Всего объектов: {n} (активных {a}), {kw}\nСумма договоров: {price}\nПолучено: {paid}\nДолг клиентов: {debt}\nРасходы: {spent}\nДоговоры − расходы: {profit}",
+                 "Jami obyektlar: {n} (faol {a}), {kw}\nShartnomalar summasi: {price}\nOlingan: {paid}\nMijozlar qarzi: {debt}\nXarajatlar: {spent}\nShartnomalar − xarajatlar: {profit}",
+                 "Жами объектлар: {n} (фаол {a}), {kw}\nШартномалар суммаси: {price}\nОлинган: {paid}\nМижозлар қарзи: {debt}\nХаражатлар: {spent}\nШартномалар − харажатлар: {profit}"),
+    "no_debts": ("Долгов нет 👍", "Qarzlar yo'q 👍", "Қарзлар йўқ 👍"),
+    "debts_title": ("💰 Должники ({n}), всего {total}", "💰 Qarzdorlar ({n}), jami {total}",
+                    "💰 Қарздорлар ({n}), жами {total}"),
+    # этапы
+    "st_welding": ("Сварка", "Payvandlash", "Пайвандлаш"),
+    "st_electric": ("Электромонтаж", "Elektromontaj", "Электромонтаж"),
+    "st_ready": ("Готов к сдаче", "Topshirishga tayyor", "Топширишга тайёр"),
+    "st_closed": ("Сдан", "Topshirildi", "Топширилди"),
+    # типы бригад
+    "k_welding": ("Сварщики", "Payvandchilar", "Пайвандчилар"),
+    "k_electric": ("Электромонтаж", "Elektromontaj", "Электромонтаж"),
+    "k_supply": ("Снабжение", "Ta'minot", "Таъминот"),
+}
+
+# Категории хранятся в базе по-русски, в боте показываются на языке пользователя
+CATEGORY_TR = {
+    "Материалы": ("Материалы", "Materiallar", "Материаллар"),
+    "Расходники": ("Расходники", "Sarf materiallari", "Сарф материаллари"),
+    "Транспорт": ("Транспорт", "Transport", "Транспорт"),
+    "Оплата работы": ("Оплата работы", "Ish haqi", "Иш ҳақи"),
+    "Инструмент": ("Инструмент", "Asbob-uskuna", "Асбоб-ускуна"),
+    "Прочее": ("Прочее", "Boshqa", "Бошқа"),
+}
+
+_IDX = {"ru": 0, "uz": 1, "uzc": 2}
+
+
+def t(lang, key, **kw):
+    text = T[key][_IDX.get(lang, 0)]
+    return text.format(**kw) if kw else text
+
+
+def cat(lang, name):
+    tr = CATEGORY_TR.get(name)
+    return tr[_IDX.get(lang, 0)] if tr else (name or "")
+
+
+def all_variants(key):
+    """Все переводы кнопки — чтобы бот понимал нажатие на любом языке."""
+    return set(T[key])

@@ -1,4 +1,4 @@
-"""Telegram-бот для бригад, снабженца и руководителя."""
+"""Telegram-бот для бригад, снабженца и руководителя. Языки: русский, oʻzbek (lotin), ўзбек (кирилл)."""
 import logging
 import os
 
@@ -10,6 +10,7 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton as IB, InlineKeyb
                            KeyboardButton, Message, ReplyKeyboardMarkup)
 
 import db
+from i18n import LANGS, all_variants, cat, t
 
 log = logging.getLogger("bot")
 ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x}
@@ -19,17 +20,20 @@ BOT_USERNAME = ""  # заполняется при запуске
 
 router = Router()
 
-BTN_ADD, BTN_OBJ, BTN_EXP = "➕ Добавить расход", "🏗 Мои объекты", "🧾 Мои расходы"
-BTN_SUM, BTN_DEBT, BTN_CANCEL = "📊 Сводка", "💰 Долги", "❌ Отмена"
+
+# ---------- утилиты ----------
+def money(v, lang=None):
+    cur = CURRENCY if lang in (None, "ru") else t(lang, "currency")
+    return f"{float(v or 0):,.0f}".replace(",", " ") + f" {cur}"
 
 
-def money(v):
-    return f"{float(v or 0):,.0f}".replace(",", " ") + f" {CURRENCY}"
+def kw_str(lang, v):
+    return f"{v or 0:g} {t(lang, 'kw')}"
 
 
 def parse_amount(text):
     try:
-        v = float((text or "").replace(" ", "").replace(" ", "").replace(",", "."))
+        v = float((text or "").replace(" ", "").replace("\u00a0", "").replace(",", "."))
         return v if v > 0 else None
     except ValueError:
         return None
@@ -39,19 +43,30 @@ def is_admin(tg_id):
     return tg_id in ADMIN_IDS
 
 
+def L(tg_id):
+    return db.user_lang(tg_id)
+
+
 def kb(rows):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def menu(tg_id):
-    rows = [[KeyboardButton(text=BTN_ADD)],
-            [KeyboardButton(text=BTN_OBJ), KeyboardButton(text=BTN_EXP)]]
+    lg = L(tg_id)
+    rows = [[KeyboardButton(text=t(lg, "btn_add"))],
+            [KeyboardButton(text=t(lg, "btn_obj")), KeyboardButton(text=t(lg, "btn_exp"))]]
     if is_admin(tg_id):
-        rows.append([KeyboardButton(text=BTN_SUM), KeyboardButton(text=BTN_DEBT)])
+        rows.append([KeyboardButton(text=t(lg, "btn_sum")), KeyboardButton(text=t(lg, "btn_debt"))])
+    rows.append([KeyboardButton(text=t(lg, "btn_lang"))])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
-CANCEL_KB = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=BTN_CANCEL)]], resize_keyboard=True)
+def cancel_kb(lg):
+    return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t(lg, "btn_cancel"))]], resize_keyboard=True)
+
+
+def lang_kb():
+    return kb([[IB(text=name, callback_data=f"lang:{code}")] for code, name in LANGS.items()])
 
 
 def me(tg_user):
@@ -66,26 +81,42 @@ def can_see_object(u, tg_id, obj):
     return obj and (is_admin(tg_id) or bool(db.user_roles_on_object(u["id"], obj)))
 
 
-async def send_many(bot: Bot, tg_ids, text, markup=None):
+def obj_title(o):
+    return f"#{o['id']} {o['client_name'] or ''} — {o['address'] or ''}"
+
+
+MENU_TEXTS = set().union(*(all_variants(k) for k in
+                          ["btn_add", "btn_obj", "btn_exp", "btn_sum", "btn_debt", "btn_lang", "btn_cancel"]))
+NOT_MENU = ~F.text.in_(MENU_TEXTS)  # чтобы кнопки меню работали даже посреди ввода
+
+
+def btn(key):
+    """Фильтр нажатия кнопки меню на любом языке."""
+    return F.text.in_(all_variants(key))
+
+
+# ---------- рассылка: каждому на его языке ----------
+async def send_each(bot: Bot, tg_ids, build):
+    """build(lang) -> (text, markup|None)"""
     for tid in set(tg_ids):
         try:
+            text, markup = build(L(tid))
             await bot.send_message(tid, text, reply_markup=markup)
         except Exception as e:  # пользователь мог заблокировать бота
             log.warning("send to %s failed: %s", tid, e)
 
 
-async def notify_admins(bot, text, markup=None):
+async def notify_admins(bot, build):
     if bot:
-        await send_many(bot, ADMIN_IDS, text, markup)
+        await send_each(bot, ADMIN_IDS, build)
 
 
 # ---------- этапы работ (используется и ботом, и веб-панелью) ----------
-ACTIONS = {
-    "ship": ("🚚 Панели отгружены", "supply"),
-    "weld": ("✅ Сварка завершена", "welding"),
-    "elec": ("✅ Монтаж завершён", "electric"),
-    "close": ("🏁 Объект сдан", None),
-}
+ACTIONS = ["ship", "weld", "elec", "close"]
+
+
+def action_label(lang, act):
+    return t(lang, f"act_{act}")
 
 
 def available_actions(obj, roles, admin):
@@ -101,49 +132,53 @@ def available_actions(obj, roles, admin):
     return acts
 
 
-def obj_title(o):
-    return f"#{o['id']} {o['client_name'] or ''} — {o['address'] or ''}"
-
-
-async def apply_action(bot, act, oid, actor="Руководитель"):
-    """Меняет этап объекта и рассылает уведомления. Возвращает текст результата."""
+async def apply_action(bot, act, oid, actor=None, lang="ru"):
+    """Меняет этап объекта и рассылает уведомления. Возвращает текст результата на языке lang."""
     o = db.get_object(oid)
     if not o:
-        return "Объект не найден"
-    t = db.now()
+        return t(lang, "res_not_found")
+    now = db.now()
+
+    def who(lg):
+        return actor or t(lg, "role_admin")
+
     if act == "ship":
-        db.set_object(oid, shipped_at=t)
-        text = f"🚚 Панели для объекта {obj_title(o)} отгружены со склада ({actor})."
+        db.set_object(oid, shipped_at=now)
         if bot:
-            await send_many(bot, db.team_tg_ids(o["welding_team_id"]), text)
-            await notify_admins(bot, text)
-        return "Отметка об отгрузке сохранена"
+            build = lambda lg: (t(lg, "n_shipped", obj=obj_title(o), actor=who(lg)), None)
+            await send_each(bot, db.team_tg_ids(o["welding_team_id"]), build)
+            await notify_admins(bot, build)
+        return t(lang, "res_shipped")
     if act == "weld":
         if o["status"] != "welding":
-            return "Этап сварки уже закрыт"
-        db.set_object(oid, status="electric", welding_done_at=t)
+            return t(lang, "res_weld_closed")
+        db.set_object(oid, status="electric", welding_done_at=now)
         if bot:
-            card = (f"🔔 Сварка завершена — можно начинать электромонтаж\n{obj_title(o)}\n"
-                    f"📞 {o['phone'] or '-'}\n⚡ {o['kw'] or 0:g} кВт")
-            await send_many(bot, db.team_tg_ids(o["electric_team_id"]), card)
-            await notify_admins(bot, f"✅ {actor}: сварка завершена на {obj_title(o)}")
-        return "Сварка завершена, электромонтажники уведомлены"
+            await send_each(bot, db.team_tg_ids(o["electric_team_id"]), lambda lg: (
+                t(lg, "n_weld_to_elec", obj=obj_title(o), phone=o["phone"] or "-", kw=kw_str(lg, o["kw"])), None))
+            await notify_admins(bot, lambda lg: (t(lg, "n_weld_admin", actor=who(lg), obj=obj_title(o)), None))
+        return t(lang, "res_weld_done")
     if act == "elec":
         if o["status"] != "electric":
-            return "Сейчас не этап электромонтажа"
-        db.set_object(oid, status="ready", electric_done_at=t)
+            return t(lang, "res_not_elec")
+        db.set_object(oid, status="ready", electric_done_at=now)
         if bot:
-            await notify_admins(
-                bot,
-                f"🏁 Монтаж завершён ({actor}). Объект готов к сдаче:\n{obj_title(o)}\n"
-                f"Договор: {money(o['price'])}\nОплачено: {money(o['paid'])}\n"
-                f"Остаток клиента: {money(o['debt'])}",
-                kb([[IB(text="🏁 Отметить «Сдан»", callback_data=f"ok:close:{oid}")]]))
-        return "Монтаж завершён, руководитель уведомлён"
+            await notify_admins(bot, lambda lg: (
+                t(lg, "n_elec_admin", actor=who(lg), obj=obj_title(o), price=money(o["price"], lg),
+                  paid=money(o["paid"], lg), debt=money(o["debt"], lg)),
+                kb([[IB(text=t(lg, "btn_mark_closed"), callback_data=f"ok:close:{oid}")]])))
+        return t(lang, "res_elec_done")
     if act == "close":
-        db.set_object(oid, status="closed", closed_at=t)
-        return "Объект сдан"
-    return "Неизвестное действие"
+        db.set_object(oid, status="closed", closed_at=now)
+        return t(lang, "res_closed")
+    return "?"
+
+
+async def notify_new_object(bot, o):
+    """Вызывается веб-панелью при создании объекта."""
+    for k in db.KINDS:
+        await send_each(bot, db.team_tg_ids(o[f"{k}_team_id"]), lambda lg: (
+            t(lg, "n_new_object", obj=obj_title(o), phone=o["phone"] or "-", kw=kw_str(lg, o["kw"])), None))
 
 
 # ---------- FSM ----------
@@ -158,6 +193,17 @@ class EditExp(StatesGroup):
     comment = State()
 
 
+# ---------- старт и язык ----------
+async def show_home(msg: Message, tg_id, u):
+    lg = L(tg_id)
+    if not has_access(u, tg_id):
+        await msg.answer(t(lg, "no_access", id=tg_id))
+        return
+    teams = ", ".join(tm["name"] for tm in db.user_teams(u["id"])) or "—"
+    role = t(lg, "role_admin") if is_admin(tg_id) else t(lg, "role_team", teams=teams)
+    await msg.answer(t(lg, "hello", name=u["name"], role=role), reply_markup=menu(tg_id))
+
+
 @router.message(CommandStart())
 async def start(m: Message, command: CommandObject, state: FSMContext, bot: Bot):
     await state.clear()
@@ -165,92 +211,118 @@ async def start(m: Message, command: CommandObject, state: FSMContext, bot: Bot)
     code = (command.args or "").strip()
     if code:
         team = db.team_by_code(code)
+        lg = L(m.from_user.id)
         if team:
             db.add_member(team["id"], u["id"])
-            await m.answer(f"✅ Вы добавлены: {team['name']} ({db.KINDS[team['kind']]})")
-            await notify_admins(bot, f"👤 {u['name']} присоединился к «{team['name']}»")
+            await m.answer(t(lg, "joined", team=team["name"], kind=t(lg, f"k_{team['kind']}")))
+            await notify_admins(bot, lambda alg: (t(alg, "admin_joined", name=u["name"], team=team["name"]), None))
         else:
-            await m.answer("Ссылка-приглашение недействительна. Попросите новую у руководителя.")
-    if not has_access(u, m.from_user.id):
-        await m.answer("Доступа пока нет. Попросите у руководителя ссылку-приглашение в бригаду.\n"
-                       f"Ваш Telegram ID: {m.from_user.id}")
+            await m.answer(t(lg, "bad_invite"))
+    if not u.get("lang"):  # первый вход — сначала выбор языка
+        await m.answer("🌐 Выберите язык / Tilni tanlang / Тилни танланг", reply_markup=lang_kb())
         return
-    teams = ", ".join(t["name"] for t in db.user_teams(u["id"])) or "—"
-    role = "Руководитель" if is_admin(m.from_user.id) else f"Бригада: {teams}"
-    await m.answer(f"Здравствуйте, {u['name']}!\n{role}", reply_markup=menu(m.from_user.id))
+    await show_home(m, m.from_user.id, u)
+
+
+@router.message(Command("lang"))
+@router.message(btn("btn_lang"))
+async def lang_menu(m: Message, state: FSMContext):
+    await state.clear()
+    await m.answer("🌐 Выберите язык / Tilni tanlang / Тилни танланг", reply_markup=lang_kb())
+
+
+@router.callback_query(F.data.startswith("lang:"))
+async def lang_set(c: CallbackQuery):
+    code = c.data[5:]
+    if code not in LANGS:
+        return await c.answer()
+    u = me(c.from_user)
+    db.set_lang(c.from_user.id, code)
+    await c.message.edit_text(t(code, "lang_set"))
+    await show_home(c.message, c.from_user.id, u)
+    await c.answer()
 
 
 @router.message(Command("cancel"))
-@router.message(F.text == BTN_CANCEL)
+@router.message(btn("btn_cancel"))
 async def cancel(m: Message, state: FSMContext):
     await state.clear()
-    await m.answer("Отменено", reply_markup=menu(m.from_user.id))
+    await m.answer(t(L(m.from_user.id), "cancelled"), reply_markup=menu(m.from_user.id))
 
 
 # ---------- добавление расхода ----------
-@router.message(F.text == BTN_ADD)
+@router.message(btn("btn_add"))
 async def add_start(m: Message, state: FSMContext):
     await state.clear()
-    u = me(m.from_user)
+    u, lg = me(m.from_user), L(m.from_user.id)
     if not has_access(u, m.from_user.id):
-        return await m.answer("Нет доступа.")
+        return await m.answer(t(lg, "no_access_short"))
     objs = (db.list_objects(active_only=True) if is_admin(m.from_user.id)
             else db.objects_for_user(u["id"]))
     if not objs:
-        return await m.answer("Нет активных объектов.")
+        return await m.answer(t(lg, "no_active"))
     rows = [[IB(text=obj_title(o)[:60], callback_data=f"ae:{o['id']}")] for o in objs[:60]]
-    await m.answer("На какой объект расход?", reply_markup=kb(rows))
+    await m.answer(t(lg, "pick_obj"), reply_markup=kb(rows))
 
 
 @router.callback_query(F.data.startswith("ae:"))
 async def add_pick_obj(c: CallbackQuery, state: FSMContext):
     oid = int(c.data[3:])
-    u, obj = me(c.from_user), db.get_object(oid)
+    u, obj, lg = me(c.from_user), db.get_object(oid), L(c.from_user.id)
     if not can_see_object(u, c.from_user.id, obj) or obj["status"] == "closed":
-        return await c.answer("Нет доступа к объекту", show_alert=True)
+        return await c.answer(t(lg, "no_obj_access"), show_alert=True)
     roles = db.user_roles_on_object(u["id"], obj)
     team_id = None if is_admin(c.from_user.id) else next(iter(roles.values()))
     await state.set_state(AddExp.amount)
     await state.update_data(object_id=oid, team_id=team_id)
-    await c.message.answer(f"{obj_title(obj)}\n\nВведите сумму расхода (только число):",
-                           reply_markup=CANCEL_KB)
+    await c.message.answer(t(lg, "enter_amount", obj=obj_title(obj)), reply_markup=cancel_kb(lg))
     await c.answer()
 
 
-@router.message(AddExp.amount)
+@router.message(AddExp.amount, NOT_MENU)
 async def add_amount(m: Message, state: FSMContext):
+    lg = L(m.from_user.id)
     amount = parse_amount(m.text)
     if not amount:
-        return await m.answer("Не понял сумму. Пример: 150000")
+        return await m.answer(t(lg, "bad_amount"))
     await state.update_data(amount=amount)
     await state.set_state(AddExp.category)
-    rows = [[IB(text=cat, callback_data=f"cat:{i}")] for i, cat in enumerate(db.CATEGORIES)]
-    await m.answer(f"Сумма: {money(amount)}\nВыберите категорию:", reply_markup=kb(rows))
+    rows = [[IB(text=cat(lg, c), callback_data=f"cat:{i}")] for i, c in enumerate(db.CATEGORIES)]
+    await m.answer(t(lg, "choose_cat", amount=money(amount, lg)), reply_markup=kb(rows))
 
 
 @router.callback_query(AddExp.category, F.data.startswith("cat:"))
 async def add_category(c: CallbackQuery, state: FSMContext):
+    lg = L(c.from_user.id)
     await state.update_data(category=db.CATEGORIES[int(c.data[4:])])
     await state.set_state(AddExp.comment)
-    await c.message.answer("Напишите комментарий (что купили / за что):",
-                           reply_markup=kb([[IB(text="Без комментария", callback_data="nocomment")]]))
+    await c.message.answer(t(lg, "enter_comment"),
+                           reply_markup=kb([[IB(text=t(lg, "no_comment"), callback_data="nocomment")]]))
     await c.answer()
+
+
+def expense_line(e, lg):
+    edited = t(lg, "edited") if e["updated_at"] and e["updated_at"] != e["created_at"] else ""
+    return (f"#{e['id']} · {e['created_at']}{edited}\n🏗 #{e['object_id']} {e['client_name'] or ''}\n"
+            f"💵 {money(e['amount'], lg)} · {cat(lg, e['category'])}\n"
+            + (f"📝 {e['comment']}\n" if e["comment"] else "")
+            + f"👤 {e['user_name'] or t(lg, 'role_admin')}")
 
 
 async def _save_expense(msg: Message, tg_user, state: FSMContext, bot: Bot, comment):
     d = await state.get_data()
     await state.clear()
-    u = me(tg_user)
+    u, lg = me(tg_user), L(tg_user.id)
     eid = db.add_expense(d["object_id"], d["team_id"], u["id"], d["amount"], d["category"], comment)
     e = db.get_expense(eid)
-    await msg.answer(f"✅ Расход сохранён\n{expense_line(e)}",
-                     reply_markup=menu(tg_user.id))
-    await msg.answer("Если ошиблись:", reply_markup=kb([[IB(text="✏️ Изменить", callback_data=f"ee:{eid}")]]))
+    await msg.answer(t(lg, "saved", line=expense_line(e, lg)), reply_markup=menu(tg_user.id))
+    await msg.answer(t(lg, "if_mistake"), reply_markup=kb([[IB(text=t(lg, "btn_edit"), callback_data=f"ee:{eid}")]]))
     if NOTIFY_EXPENSES and not is_admin(tg_user.id):
-        await notify_admins(bot, f"💸 Новый расход от {u['name']} ({e['team_name'] or ''})\n{expense_line(e)}")
+        await notify_admins(bot, lambda alg: (
+            t(alg, "admin_new_exp", name=u["name"], team=e["team_name"] or "", line=expense_line(e, alg)), None))
 
 
-@router.message(AddExp.comment)
+@router.message(AddExp.comment, NOT_MENU)
 async def add_comment(m: Message, state: FSMContext, bot: Bot):
     await _save_expense(m, m.from_user, state, bot, (m.text or "").strip())
 
@@ -261,31 +333,22 @@ async def add_nocomment(c: CallbackQuery, state: FSMContext, bot: Bot):
     await _save_expense(c.message, c.from_user, state, bot, "")
 
 
-def expense_line(e):
-    edited = " (изм.)" if e["updated_at"] and e["updated_at"] != e["created_at"] else ""
-    return (f"#{e['id']} · {e['created_at']}{edited}\n🏗 #{e['object_id']} {e['client_name'] or ''}\n"
-            f"💵 {money(e['amount'])} · {e['category'] or ''}\n"
-            + (f"📝 {e['comment']}\n" if e["comment"] else "")
-            + f"👤 {e['user_name'] or 'Руководитель'}")
-
-
 # ---------- мои расходы и редактирование ----------
-@router.message(F.text == BTN_EXP)
+@router.message(btn("btn_exp"))
 async def my_expenses(m: Message, state: FSMContext):
     await state.clear()
-    u = me(m.from_user)
+    u, lg = me(m.from_user), L(m.from_user.id)
     if not has_access(u, m.from_user.id):
-        return await m.answer("Нет доступа.")
+        return await m.answer(t(lg, "no_access_short"))
     items = db.expenses_for_user(u["id"], 20)
     if not items:
-        return await m.answer("Расходов пока нет.")
-    total = sum(e["amount"] for e in items)
-    await m.answer(f"Последние расходы ({len(items)}), сумма: {money(total)}")
+        return await m.answer(t(lg, "no_expenses"))
+    await m.answer(t(lg, "last_exp", n=len(items), total=money(sum(e["amount"] for e in items), lg)))
     for e in items:
         markup = None
         if e["user_id"] == u["id"] and (e["object_status"] != "closed" or is_admin(m.from_user.id)):
-            markup = kb([[IB(text="✏️ Изменить", callback_data=f"ee:{e['id']}")]])
-        await m.answer(expense_line(e), reply_markup=markup)
+            markup = kb([[IB(text=t(lg, "btn_edit"), callback_data=f"ee:{e['id']}")]])
+        await m.answer(expense_line(e, lg), reply_markup=markup)
 
 
 def can_edit(u, tg_id, e):
@@ -299,115 +362,121 @@ def can_edit(u, tg_id, e):
 @router.callback_query(F.data.startswith("ee:"))
 async def edit_menu(c: CallbackQuery, state: FSMContext):
     eid = int(c.data[3:])
-    u, e = me(c.from_user), db.get_expense(eid)
+    u, e, lg = me(c.from_user), db.get_expense(eid), L(c.from_user.id)
     if not can_edit(u, c.from_user.id, e):
-        return await c.answer("Изменить нельзя", show_alert=True)
+        return await c.answer(t(lg, "cant_edit"), show_alert=True)
     await state.clear()
-    await c.message.answer(expense_line(e), reply_markup=kb([
-        [IB(text="💵 Сумма", callback_data=f"es:{eid}"), IB(text="📝 Комментарий", callback_data=f"ec:{eid}")],
-        [IB(text="🏷 Категория", callback_data=f"ek:{eid}"), IB(text="🗑 Удалить", callback_data=f"xd:{eid}")],
+    await c.message.answer(expense_line(e, lg), reply_markup=kb([
+        [IB(text=t(lg, "e_amount"), callback_data=f"es:{eid}"), IB(text=t(lg, "e_comment"), callback_data=f"ec:{eid}")],
+        [IB(text=t(lg, "e_cat"), callback_data=f"ek:{eid}"), IB(text=t(lg, "e_del"), callback_data=f"xd:{eid}")],
     ]))
     await c.answer()
 
 
 @router.callback_query(F.data.startswith(("es:", "ec:")))
 async def edit_field(c: CallbackQuery, state: FSMContext):
-    eid = int(c.data[3:])
+    eid, lg = int(c.data[3:]), L(c.from_user.id)
     if not can_edit(me(c.from_user), c.from_user.id, db.get_expense(eid)):
-        return await c.answer("Изменить нельзя", show_alert=True)
+        return await c.answer(t(lg, "cant_edit"), show_alert=True)
     await state.update_data(eid=eid)
     if c.data.startswith("es:"):
         await state.set_state(EditExp.amount)
-        await c.message.answer("Новая сумма:", reply_markup=CANCEL_KB)
+        await c.message.answer(t(lg, "new_amount"), reply_markup=cancel_kb(lg))
     else:
         await state.set_state(EditExp.comment)
-        await c.message.answer("Новый комментарий:", reply_markup=CANCEL_KB)
+        await c.message.answer(t(lg, "new_comment"), reply_markup=cancel_kb(lg))
     await c.answer()
 
 
-@router.message(EditExp.amount)
+@router.message(EditExp.amount, NOT_MENU)
 async def edit_amount(m: Message, state: FSMContext):
+    lg = L(m.from_user.id)
     amount = parse_amount(m.text)
     if not amount:
-        return await m.answer("Не понял сумму. Пример: 150000")
+        return await m.answer(t(lg, "bad_amount"))
     eid = (await state.get_data())["eid"]
     await state.clear()
     db.update_expense(eid, amount=amount)
-    await m.answer("✅ Сумма изменена\n" + expense_line(db.get_expense(eid)), reply_markup=menu(m.from_user.id))
+    await m.answer(t(lg, "amount_changed") + "\n" + expense_line(db.get_expense(eid), lg),
+                   reply_markup=menu(m.from_user.id))
 
 
-@router.message(EditExp.comment)
+@router.message(EditExp.comment, NOT_MENU)
 async def edit_comment(m: Message, state: FSMContext):
+    lg = L(m.from_user.id)
     eid = (await state.get_data())["eid"]
     await state.clear()
     db.update_expense(eid, comment=(m.text or "").strip())
-    await m.answer("✅ Комментарий изменён\n" + expense_line(db.get_expense(eid)),
+    await m.answer(t(lg, "comment_changed") + "\n" + expense_line(db.get_expense(eid), lg),
                    reply_markup=menu(m.from_user.id))
 
 
 @router.callback_query(F.data.startswith("ek:"))
 async def edit_cat_menu(c: CallbackQuery):
-    eid = int(c.data[3:])
-    rows = [[IB(text=cat, callback_data=f"eks:{eid}:{i}")] for i, cat in enumerate(db.CATEGORIES)]
-    await c.message.answer("Новая категория:", reply_markup=kb(rows))
+    eid, lg = int(c.data[3:]), L(c.from_user.id)
+    rows = [[IB(text=cat(lg, x), callback_data=f"eks:{eid}:{i}")] for i, x in enumerate(db.CATEGORIES)]
+    await c.message.answer(t(lg, "new_cat"), reply_markup=kb(rows))
     await c.answer()
 
 
 @router.callback_query(F.data.startswith("eks:"))
 async def edit_cat(c: CallbackQuery):
     _, eid, i = c.data.split(":")
+    lg = L(c.from_user.id)
     if not can_edit(me(c.from_user), c.from_user.id, db.get_expense(int(eid))):
-        return await c.answer("Изменить нельзя", show_alert=True)
+        return await c.answer(t(lg, "cant_edit"), show_alert=True)
     db.update_expense(int(eid), category=db.CATEGORIES[int(i)])
-    await c.message.answer("✅ Категория изменена\n" + expense_line(db.get_expense(int(eid))))
+    await c.message.answer(t(lg, "cat_changed") + "\n" + expense_line(db.get_expense(int(eid)), lg))
     await c.answer()
 
 
 @router.callback_query(F.data.startswith("xd:"))
 async def del_ask(c: CallbackQuery):
-    eid = int(c.data[3:])
-    await c.message.answer(f"Удалить расход #{eid}?", reply_markup=kb([[
-        IB(text="Да, удалить", callback_data=f"xdy:{eid}"), IB(text="Нет", callback_data="noop")]]))
+    eid, lg = int(c.data[3:]), L(c.from_user.id)
+    await c.message.answer(t(lg, "del_ask", id=eid), reply_markup=kb([[
+        IB(text=t(lg, "yes_del"), callback_data=f"xdy:{eid}"), IB(text=t(lg, "no"), callback_data="noop")]]))
     await c.answer()
 
 
 @router.callback_query(F.data.startswith("xdy:"))
 async def del_yes(c: CallbackQuery):
-    eid = int(c.data[4:])
+    eid, lg = int(c.data[4:]), L(c.from_user.id)
     if not can_edit(me(c.from_user), c.from_user.id, db.get_expense(eid)):
-        return await c.answer("Удалить нельзя", show_alert=True)
+        return await c.answer(t(lg, "cant_delete"), show_alert=True)
     db.delete_expense(eid)
-    await c.message.edit_text(f"🗑 Расход #{eid} удалён")
+    await c.message.edit_text(t(lg, "deleted", id=eid))
     await c.answer()
 
 
 @router.callback_query(F.data == "noop")
 async def noop(c: CallbackQuery):
     await c.message.delete()
-    await c.answer("Отменено")
+    await c.answer(t(L(c.from_user.id), "cancelled"))
 
 
 # ---------- объекты и этапы ----------
-@router.message(F.text == BTN_OBJ)
+@router.message(btn("btn_obj"))
 async def my_objects(m: Message, state: FSMContext):
     await state.clear()
-    u = me(m.from_user)
+    u, lg = me(m.from_user), L(m.from_user.id)
     admin = is_admin(m.from_user.id)
     if not has_access(u, m.from_user.id):
-        return await m.answer("Нет доступа.")
+        return await m.answer(t(lg, "no_access_short"))
     objs = db.list_objects(active_only=True) if admin else db.objects_for_user(u["id"])
     if not objs:
-        return await m.answer("Активных объектов нет.")
+        return await m.answer(t(lg, "no_active"))
     for o in objs[:25]:
         roles = db.user_roles_on_object(u["id"], o)
-        text = (f"🏗 {obj_title(o)}\n📞 {o['phone'] or '-'}\n⚡ {o['kw'] or 0:g} кВт\n"
-                f"Этап: {o['status_label']}" + (" · 🚚 отгружено" if o["shipped_at"] else ""))
+        text = (f"🏗 {obj_title(o)}\n📞 {o['phone'] or '-'}\n⚡ {kw_str(lg, o['kw'])}\n"
+                + t(lg, "stage", stage=t(lg, f"st_{o['status']}"))
+                + (t(lg, "shipped_mark") if o["shipped_at"] else ""))
         if admin:
-            text += (f"\n\nДоговор: {money(o['price'])}\nОплачено: {money(o['paid'])}\n"
-                     f"Долг клиента: {money(o['debt'])}\nРасходы: {money(o['spent'])}")
+            text += "\n\n" + t(lg, "admin_card", price=money(o["price"], lg), paid=money(o["paid"], lg),
+                               debt=money(o["debt"], lg), spent=money(o["spent"], lg))
         else:
-            text += f"\nРасходы вашей бригады: {money(db.team_spent_on_object(o['id'], list(roles.values())))}"
-        rows = [[IB(text=ACTIONS[a][0], callback_data=f"do:{a}:{o['id']}")]
+            spent = db.team_spent_on_object(o["id"], list(roles.values()))
+            text += "\n" + t(lg, "team_spent", sum=money(spent, lg))
+        rows = [[IB(text=action_label(lg, a), callback_data=f"do:{a}:{o['id']}")]
                 for a in available_actions(o, roles, admin)]
         await m.answer(text, reply_markup=kb(rows) if rows else None)
 
@@ -415,51 +484,52 @@ async def my_objects(m: Message, state: FSMContext):
 @router.callback_query(F.data.startswith("do:"))
 async def action_ask(c: CallbackQuery):
     _, act, oid = c.data.split(":")
-    await c.message.answer(f"Подтвердите: {ACTIONS[act][0]} (объект #{oid})", reply_markup=kb([[
-        IB(text="Подтверждаю", callback_data=f"ok:{act}:{oid}"), IB(text="Отмена", callback_data="noop")]]))
+    lg = L(c.from_user.id)
+    await c.message.answer(t(lg, "confirm", act=action_label(lg, act), id=oid), reply_markup=kb([[
+        IB(text=t(lg, "btn_confirm"), callback_data=f"ok:{act}:{oid}"),
+        IB(text=t(lg, "btn_no"), callback_data="noop")]]))
     await c.answer()
 
 
 @router.callback_query(F.data.startswith("ok:"))
 async def action_do(c: CallbackQuery, bot: Bot):
     _, act, oid = c.data.split(":")
-    u, o = me(c.from_user), db.get_object(int(oid))
+    u, o, lg = me(c.from_user), db.get_object(int(oid)), L(c.from_user.id)
     admin = is_admin(c.from_user.id)
     roles = db.user_roles_on_object(u["id"], o) if o else {}
     if not o or act not in available_actions(o, roles, admin):
-        return await c.answer("Действие уже недоступно", show_alert=True)
-    result = await apply_action(bot, act, int(oid), actor=u["name"])
+        return await c.answer(t(lg, "not_available"), show_alert=True)
+    result = await apply_action(bot, act, int(oid), actor=u["name"], lang=lg)
     await c.message.edit_text(f"✅ {result}")
     await c.answer()
 
 
 # ---------- руководитель ----------
-@router.message(F.text == BTN_SUM)
+@router.message(btn("btn_sum"))
 async def summary(m: Message, state: FSMContext):
     await state.clear()
     if not is_admin(m.from_user.id):
         return
+    lg = L(m.from_user.id)
     objs = db.list_objects()
     active = [o for o in objs if o["status"] != "closed"]
-    t = db.totals(objs)
-    by = {s: sum(1 for o in objs if o["status"] == s) for s in db.STATUSES}
-    lines = [f"{db.STATUSES[s]}: {n}" for s, n in by.items()]
-    await m.answer(
-        "📊 Сводка\n" + "\n".join(lines) +
-        f"\n\nВсего объектов: {len(objs)} (активных {len(active)}), {t['kw']:g} кВт"
-        f"\nСумма договоров: {money(t['price'])}\nПолучено: {money(t['paid'])}"
-        f"\nДолг клиентов: {money(t['debt'])}\nРасходы: {money(t['spent'])}"
-        f"\nДоговоры − расходы: {money(t['profit'])}")
+    tt = db.totals(objs)
+    lines = [f"{t(lg, f'st_{s}')}: {sum(1 for o in objs if o['status'] == s)}" for s in db.STATUSES]
+    await m.answer(t(lg, "sum_title") + "\n" + "\n".join(lines) + "\n\n" + t(
+        lg, "sum_body", n=len(objs), a=len(active), kw=kw_str(lg, tt["kw"]), price=money(tt["price"], lg),
+        paid=money(tt["paid"], lg), debt=money(tt["debt"], lg), spent=money(tt["spent"], lg),
+        profit=money(tt["profit"], lg)))
 
 
-@router.message(F.text == BTN_DEBT)
+@router.message(btn("btn_debt"))
 async def debts(m: Message, state: FSMContext):
     await state.clear()
     if not is_admin(m.from_user.id):
         return
+    lg = L(m.from_user.id)
     objs = sorted([o for o in db.list_objects() if o["debt"] > 0], key=lambda o: -o["debt"])
     if not objs:
-        return await m.answer("Долгов нет 👍")
-    lines = [f"#{o['id']} {o['client_name']} ({o['phone'] or '-'}) — {money(o['debt'])}" for o in objs[:40]]
-    await m.answer(f"💰 Должники ({len(objs)}), всего {money(sum(o['debt'] for o in objs))}\n\n"
-                   + "\n".join(lines))
+        return await m.answer(t(lg, "no_debts"))
+    lines = [f"#{o['id']} {o['client_name']} ({o['phone'] or '-'}) — {money(o['debt'], lg)}" for o in objs[:40]]
+    await m.answer(t(lg, "debts_title", n=len(objs), total=money(sum(o["debt"] for o in objs), lg))
+                   + "\n\n" + "\n".join(lines))

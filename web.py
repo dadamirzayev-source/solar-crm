@@ -127,10 +127,8 @@ def create_app(lifespan, get_bot):
             db.add_payment(oid, prepay, "Предоплата")
         o = db.get_object(oid)
         b = get_bot()
-        if b:  # сообщаем назначенным бригадам о новом объекте
-            text = (f"🆕 Новый объект {botmod.obj_title(o)}\n📞 {o['phone'] or '-'}\n⚡ {o['kw'] or 0:g} кВт")
-            for k in db.KINDS:
-                await botmod.send_many(b, db.team_tg_ids(o[f"{k}_team_id"]), text)
+        if b:  # сообщаем назначенным бригадам о новом объекте (каждому на его языке)
+            await botmod.notify_new_object(b, o)
         flash(request, "Объект создан")
         return back(f"/objects/{oid}")
 
@@ -144,7 +142,7 @@ def create_app(lifespan, get_bot):
         for e in exps:
             key = e["team_name"] or "Руководитель"
             by_team[key] = by_team.get(key, 0) + e["amount"]
-        acts = [(a, botmod.ACTIONS[a][0]) for a in botmod.available_actions(o, {}, True)]
+        acts = [(a, botmod.action_label("ru", a)) for a in botmod.available_actions(o, {}, True)]
         return render(request, "object.html", o=o, payments=db.payments(oid), exps=exps,
                       by_team=by_team, acts=acts, teams=teams_by_kind(),
                       all_teams=db.list_teams(active=False))

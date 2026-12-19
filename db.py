@@ -80,8 +80,21 @@ def ex(sql, p=()):
 def init():
     c = _conn()
     c.executescript(SCHEMA)
+    try:  # миграция: язык пользователя (добавлено позже, старые данные сохраняются)
+        c.execute("ALTER TABLE users ADD COLUMN lang TEXT")
+    except sqlite3.OperationalError:
+        pass
     c.commit()
     c.close()
+
+
+def set_lang(tg_id, lang):
+    ex("UPDATE users SET lang=? WHERE tg_id=?", (lang, tg_id))
+
+
+def user_lang(tg_id):
+    r = q1("SELECT lang FROM users WHERE tg_id=?", (tg_id,))
+    return (r or {}).get("lang") or "ru"
 
 
 # ---------- пользователи и бригады ----------
