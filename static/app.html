@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Solar</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0b1220;--card:#151e30;--card2:#1b2740;--line:#223047;--ink:#e5e7eb;--mute:#8b98ad;
+  --acc:#f59e0b;--acc2:#ea580c;--ok:#4ade80;--okbg:#14532d;--bad:#f87171;--badbg:#3b1219;--blue:#60a5fa}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink);
+  padding:0 0 calc(80px + env(safe-area-inset-bottom));min-height:100vh}
+.head{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
+.head .who{flex:1;min-width:0}.head b{display:block;font-size:17px}.head small{color:var(--mute);font-size:12px}
+.ic{width:38px;height:38px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:18px;color:var(--ink)}
+main{padding:8px 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.obj{cursor:pointer}.obj:active{border-color:var(--acc)}
+.obj .t{font-weight:700;font-size:16px;margin:6px 0 2px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#111827;color:#fbbf24}
+.chip.electric{color:var(--blue)}.chip.ready{color:var(--ok)}.chip.closed{color:var(--mute)}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.mute{color:var(--mute);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.dots{display:flex;gap:5px;margin-top:10px}.dots span{flex:1;height:4px;border-radius:4px;background:var(--line)}
+.dots span.d{background:var(--ok)}.dots span.n{background:var(--acc)}
+.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#111;border-radius:20px;padding:16px;margin-bottom:10px}
+.hero h1{font-size:20px;line-height:1.25;margin:8px 0}
+.hero .meta{color:#1f2937;font-size:14px;display:flex;flex-direction:column;gap:3px}.hero a{color:#111;font-weight:700}
+.st{display:flex;gap:12px;align-items:center;padding:7px 0}
+.st i{font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;background:var(--line);color:var(--mute)}
+.st.done i{background:var(--okbg);color:var(--ok)}.st.now i{background:var(--acc);color:#111}
+.st b{display:block}.st small{color:var(--mute);font-size:12px}
+.h{font-weight:700;margin-bottom:8px}
+label{display:block;font-size:12px;color:var(--mute);margin:12px 0 5px}
+input,select,textarea{font:inherit;width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--acc)}
+input::placeholder,textarea::placeholder{color:#5b6b84}
+.big{font-size:24px;font-weight:700}
+.cats{display:flex;flex-wrap:wrap;gap:8px}
+.cats button{font:inherit;font-size:14px;padding:9px 13px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.cats button.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:6px;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;background:var(--acc);color:#111;margin-top:10px}
+.btn.sec{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+.btn.red{background:var(--badbg);color:var(--bad)}
+.btn:disabled{opacity:.5}
+.li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}.li .grow{flex:1;min-width:0}
+.amt{font-weight:700;white-space:nowrap}
+.tab{position:fixed;bottom:0;left:0;right:0;display:flex;background:#111827;border-top:1px solid var(--line);padding:6px 0 calc(8px + env(safe-area-inset-bottom));z-index:5}
+.tab button{flex:1;background:none;border:0;color:#64748b;font:inherit;font-size:21px;padding:4px 0}
+.tab button span{display:block;font-size:11px;margin-top:1px}.tab button.on{color:#fbbf24}
+.toast{position:fixed;left:14px;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));background:var(--okbg);color:#bbf7d0;padding:13px 16px;border-radius:14px;font-weight:600;transform:translateY(150%);opacity:0;transition:.25s;z-index:9}
+.toast.show{transform:none;opacity:1}.toast.err{background:var(--badbg);color:var(--bad)}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+.center{display:grid;place-items:center;min-height:70vh;text-align:center;padding:20px}
+.sheet{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
+.langs button{display:block;width:100%;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="root"><div class="center"><div><div style="font-size:48px">☀</div><div class="mute">…</div></div></div></div>
+<nav class="tab" id="tab" style="display:none">
+  <button data-v="objects">🏗<span></span></button>
+  <button data-v="add">➕<span></span></button>
+  <button data-v="expenses">🧾<span></span></button>
+</nav>
+<div class="toast" id="toast"></div>
+<script>
+const TG = window.Telegram && window.Telegram.WebApp;
+if (TG) { TG.ready(); TG.expand(); try { TG.setHeaderColor('#0b1220'); TG.setBackgroundColor('#0b1220'); } catch (e) {} }
+const INIT = (TG && TG.initData) || new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '';
+
+const I = {
+ ru:{objects:'Объекты',add:'Расход',expenses:'Мои расходы',hello:'Здравствуйте',boss:'Руководитель',
+  noObjects:'Активных объектов нет',teamSpent:'Расходы бригады',addExp:'Добавить расход',object:'Объект',
+  choose:'— выберите объект —',amount:'Сумма',category:'Категория',comment:'Комментарий',commentPh:'Что купили / за что',
+  save:'Сохранить',saved:'Расход сохранён',del:'Удалить',delQ:'Удалить этот расход?',deleted:'Удалено',edit:'Изменить расход',
+  noExp:'Расходов пока нет',total:'Всего',edited:'изм.',fill:'Выберите объект, сумму и категорию',
+  stages:'Этапы',ship:'Отгрузка',weld:'Сварка',elec:'Электромонтаж',close:'Сдача клиенту',inWork:'в работе',
+  notSet:'не назначено',qty:'Количество панелей, шт.',shipPh:'Модель, машина…',confirm:'Подтвердить',cancel:'Отмена',
+  noAccess:'Нет доступа',noAccessTxt:'Попросите у руководителя ссылку-приглашение в бригаду и откройте приложение из бота.',
+  openFromTg:'Откройте приложение через бота в Telegram.',err:'Ошибка, попробуйте ещё раз',lang:'Язык',
+  contract:'Договор',paid:'Оплачено',debt:'Долг',spentAll:'Расходы',pcs:'шт.',kw:'кВт',cur:'сум',
+  st:{welding:'Сварка',electric:'Электромонтаж',ready:'Готов к сдаче',closed:'Сдан'},
+  act:{ship:'🚚 Отгрузить панели',weld:'✅ Сварка завершена',elec:'✅ Монтаж завершён',close:'🏁 Объект сдан'},
+  cat:{'Материалы':'Материалы','Расходники':'Расходники','Транспорт':'Транспорт','Оплата работы':'Оплата работы','Инструмент':'Инструмент','Прочее':'Прочее'}},
+ uz:{objects:'Obyektlar',add:'Xarajat',expenses:'Xarajatlarim',hello:'Assalomu alaykum',boss:'Rahbar',
+  noObjects:"Faol obyektlar yo'q",teamSpent:'Brigada xarajatlari',addExp:"Xarajat qo'shish",object:'Obyekt',
+  choose:'— obyektni tanlang —',amount:'Summa',category:'Toifa',comment:'Izoh',commentPh:'Nima sotib oldingiz / nima uchun',
+  save:'Saqlash',saved:'Xarajat saqlandi',del:"O'chirish",delQ:"Bu xarajat o'chirilsinmi?",deleted:"O'chirildi",edit:"Xarajatni o'zgartirish",
+  noExp:"Hozircha xarajatlar yo'q",total:'Jami',edited:"o'zg.",fill:'Obyekt, summa va toifani tanlang',
+  stages:'Bosqichlar',ship:"Jo'natish",weld:'Payvandlash',elec:'Elektromontaj',close:'Mijozga topshirish',inWork:'jarayonda',
+  notSet:'tayinlanmagan',qty:'Panellar soni, dona',shipPh:'Model, mashina…',confirm:'Tasdiqlash',cancel:'Bekor qilish',
+  noAccess:"Ruxsat yo'q",noAccessTxt:"Rahbardan brigadaga taklif havolasini so'rang va ilovani botdan oching.",
+  openFromTg:'Ilovani Telegram botidan oching.',err:"Xatolik, qayta urinib ko'ring",lang:'Til',
+  contract:'Shartnoma',paid:"To'langan",debt:'Qarz',spentAll:'Xarajatlar',pcs:'dona',kw:'kVt',cur:"so'm",
+  st:{welding:'Payvandlash',electric:'Elektromontaj',ready:'Topshirishga tayyor',closed:'Topshirildi'},
+  act:{ship:"🚚 Panellarni jo'natish",weld:'✅ Payvandlash tugadi',elec:'✅ Montaj tugadi',close:'🏁 Obyekt topshirildi'},
+  cat:{'Материалы':'Materiallar','Расходники':'Sarf materiallari','Транспорт':'Transport','Оплата работы':'Ish haqi','Инструмент':'Asbob-uskuna','Прочее':'Boshqa'}},
+ uzc:{objects:'Объектлар',add:'Харажат',expenses:'Харажатларим',hello:'Ассалому алайкум',boss:'Раҳбар',
+  noObjects:'Фаол объектлар йўқ',teamSpent:'Бригада харажатлари',addExp:'Харажат қўшиш',object:'Объект',
+  choose:'— объектни танланг —',amount:'Сумма',category:'Тоифа',comment:'Изоҳ',commentPh:'Нима сотиб олдингиз / нима учун',
+  save:'Сақлаш',saved:'Харажат сақланди',del:'Ўчириш',delQ:'Бу харажат ўчирилсинми?',deleted:'Ўчирилди',edit:'Харажатни ўзгартириш',
+  noExp:'Ҳозирча харажатлар йўқ',total:'Жами',edited:'ўзг.',fill:'Объект, сумма ва тоифани танланг',
+  stages:'Босқичлар',ship:'Жўнатиш',weld:'Пайвандлаш',elec:'Электромонтаж',close:'Мижозга топшириш',inWork:'жараёнда',
+  notSet:'тайинланмаган',qty:'Панеллар сони, дона',shipPh:'Модел, машина…',confirm:'Тасдиқлаш',cancel:'Бекор қилиш',
+  noAccess:'Рухсат йўқ',noAccessTxt:'Раҳбардан бригадага таклиф ҳаволасини сўранг ва иловани ботдан очинг.',
+  openFromTg:'Иловани Telegram ботидан очинг.',err:'Хатолик, қайта уриниб кўринг',lang:'Тил',
+  contract:'Шартнома',paid:'Тўланган',debt:'Қарз',spentAll:'Харажатлар',pcs:'дона',kw:'кВт',cur:'сўм',
+  st:{welding:'Пайвандлаш',electric:'Электромонтаж',ready:'Топширишга тайёр',closed:'Топширилди'},
+  act:{ship:'🚚 Панелларни жўнатиш',weld:'✅ Пайвандлаш тугади',elec:'✅ Монтаж тугади',close:'🏁 Объект топширилди'},
+  cat:{'Материалы':'Материаллар','Расходники':'Сарф материаллари','Транспорт':'Транспорт','Оплата работы':'Иш ҳақи','Инструмент':'Асбоб-ускуна','Прочее':'Бошқа'}}
+};
+let S = {me:null, objs:[], exps:[], view:'objects', obj:null, form:{}, editing:null, shipFor:null, lang:'ru'};
+const T = () => I[S.lang] || I.ru;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = v => Math.round(+v || 0).toLocaleString('ru-RU').replace(/\u00a0|\u202f|,/g, ' ') + ' ' + T().cur;
+const kw = v => (+v || 0) + ' ' + T().kw;
+const $ = id => document.getElementById(id);
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, {method: opt.method || 'GET', headers: {'X-Init-Data': INIT, 'Content-Type': 'application/json'},
+                               body: opt.body ? JSON.stringify(opt.body) : undefined});
+  if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  if (TG && TG.HapticFeedback) TG.HapticFeedback.notificationOccurred(err ? 'error' : 'success');
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 2600);
+}
+function confirmBox(text) {
+  return new Promise(res => TG && TG.showConfirm ? TG.showConfirm(text, res) : res(confirm(text)));
+}
+function dots(o) {
+  const idx = ['welding','electric','ready','closed'].indexOf(o.status);
+  const c = (done, now) => done ? 'd' : (now ? 'n' : '');
+  return `<div class="dots"><span class="${c(o.shipped_qty > 0, idx === 0)}"></span><span class="${c(idx > 0, idx === 0)}"></span>`
+       + `<span class="${c(idx > 1, idx === 1)}"></span><span class="${c(idx > 2, idx === 2)}"></span></div>`;
+}
+
+function setView(v, extra) {
+  S.view = v; Object.assign(S, extra || {});
+  document.querySelectorAll('#tab button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (v === 'object' && b.dataset.v === 'objects')));
+  if (TG && TG.BackButton) (v === 'object' || (v === 'add' && S.editing)) ? TG.BackButton.show() : TG.BackButton.hide();
+  render(); window.scrollTo(0, 0);
+}
+if (TG && TG.BackButton) TG.BackButton.onClick(() => S.editing ? setView('expenses', {editing: null}) : setView('objects'));
+
+function header() {
+  const teams = S.me.admin ? T().boss : S.me.teams.map(t => t.name).join(', ');
+  return `<div class="head"><div class="who"><b>${esc(T().hello)}, ${esc(S.me.name.split(' ')[0])}</b><small>${esc(teams)}</small></div>
+    <button class="ic" onclick="setView('lang')">🌐</button></div>`;
+}
+
+function vObjects() {
+  if (!S.objs.length) return `<div class="empty">🏗<br>${T().noObjects}</div>`;
+  return S.objs.map(o => `<div class="card obj" onclick="openObj(${o.id})">
+    <div class="row between"><span class="chip ${o.status}">${esc(T().st[o.status])}</span><span class="mute">#${o.id}</span></div>
+    <div class="t">${esc(o.client_name)}</div>
+    <div class="mute">📍 ${esc(o.address || '—')} · ⚡ ${kw(o.kw)}${o.shipped_qty ? ' · 🚚 ' + o.shipped_qty + ' ' + T().pcs : ''}</div>
+    ${S.me.admin ? `<div class="row between" style="margin-top:6px"><span>${money(o.price)}</span>${o.debt > 0 ? `<span class="bad">${T().debt} ${money(o.debt)}</span>` : ''}</div>`
+                 : (o.team_spent ? `<div class="mute" style="margin-top:6px">${T().teamSpent}: <b style="color:var(--ink)">${money(o.team_spent)}</b></div>` : '')}
+    ${dots(o)}</div>`).join('');
+}
+function openObj(id) { setView('object', {obj: id, shipFor: null}); }
+
+function vObject() {
+  const o = S.objs.find(x => x.id === S.obj); if (!o) return vObjects();
+  const idx = ['welding','electric','ready','closed'].indexOf(o.status);
+  const st = (cls, n, title, who, extra) => `<div class="st ${cls}"><i>${cls === 'done' ? '✓' : n}</i><div><b>${title}</b><small>${esc(who || T().notSet)}${extra || ''}</small></div></div>`;
+  const acts = o.actions.map(a => a === 'ship' && S.shipFor === o.id ? `
+      <div class="sheet"><div class="h">${T().act.ship}</div>
+        <label>${T().qty}</label><input id="shipQty" inputmode="numeric" placeholder="20">
+        <label>${T().comment}</label><input id="shipCom" placeholder="${T().shipPh}">
+        <button class="btn" onclick="doShip(${o.id})">${T().confirm}</button>
+        <button class="btn sec" onclick="S.shipFor=null;render()">${T().cancel}</button></div>`
+    : `<button class="btn" onclick="${a === 'ship' ? `S.shipFor=${o.id};render();setTimeout(()=>$('shipQty').focus(),50)` : `doAct(${o.id},'${a}')`}">${esc(T().act[a])}</button>`).join('');
+  return `<div class="hero"><span class="chip ${o.status}">${esc(T().st[o.status])}</span>
+      <h1>${esc(o.client_name)}</h1>
+      <div class="meta"><span>📍 ${esc(o.address || '—')}</span>
+      <span>📞 ${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : '—'}</span><span><b>${kw(o.kw)}</b> · #${o.id}</span></div></div>
+    ${S.me.admin ? `<div class="card"><div class="row between"><span class="mute">${T().contract}</span><b>${money(o.price)}</b></div>
+       <div class="row between"><span class="mute">${T().paid}</span><b class="ok">${money(o.paid)}</b></div>
+       <div class="row between"><span class="mute">${T().debt}</span><b class="${o.debt > 0 ? 'bad' : ''}">${money(o.debt)}</b></div>
+       <div class="row between"><span class="mute">${T().spentAll}</span><b>${money(o.spent)}</b></div></div>`
+     : `<div class="card row between"><span class="mute">${T().teamSpent}</span><b>${money(o.team_spent)}</b></div>`}
+    ${o.note ? `<div class="card">📝 ${esc(o.note)}</div>` : ''}
+    ${acts}
+    <button class="btn sec" onclick="setView('add',{editing:null,form:{object_id:${o.id}}})">➕ ${T().addExp}</button>
+    <div class="card" style="margin-top:12px"><div class="h">${T().stages}</div>
+      ${st(o.shipped_qty ? 'done' : (idx === 0 ? 'now' : ''), 1, T().ship + (o.shipped_qty ? ' · ' + o.shipped_qty + ' ' + T().pcs : ''), o.supply_team)}
+      ${st(idx > 0 ? 'done' : 'now', 2, T().weld, o.welding_team, idx === 0 ? ' · ' + T().inWork : '')}
+      ${st(idx > 1 ? 'done' : (idx === 1 ? 'now' : ''), 3, T().elec, o.electric_team, idx === 1 ? ' · ' + T().inWork : '')}
+      ${st(idx > 2 ? 'done' : (idx === 2 ? 'now' : ''), 4, T().close, T().boss)}</div>`;
+}
+async function doAct(id, act) {
+  if (!await confirmBox(T().act[act] + '?')) return;
+  try { const r = await api(`/api/app/objects/${id}/action`, {method: 'POST', body: {act}});
+        toast(r.message); await loadObjs(); render(); } catch (e) { toast(T().err, true); }
+}
+async function doShip(id) {
+  const qty = parseInt(($('shipQty').value || '').replace(/\s/g, ''));
+  if (!(qty > 0)) { $('shipQty').focus(); return toast(T().qty, true); }
+  try { const r = await api(`/api/app/objects/${id}/action`, {method: 'POST', body: {act: 'ship', qty, comment: $('shipCom').value}});
+        S.shipFor = null; toast(r.message); await loadObjs(); render(); } catch (e) { toast(T().err, true); }
+}
+
+function vAdd() {
+  const f = S.form, ed = S.editing;
+  const open = S.objs.filter(o => o.status !== 'closed');
+  return `<div class="card"><div class="h">${ed ? T().edit + ' #' + ed : '➕ ' + T().addExp}</div>
+    ${ed ? `<div class="mute">🏗 #${f.object_id} ${esc(f.client_name || '')}</div>` : `<label>${T().object}</label>
+      <select id="fObj"><option value="">${T().choose}</option>${open.map(o => `<option value="${o.id}" ${+f.object_id === o.id ? 'selected' : ''}>#${o.id} ${esc(o.client_name)}</option>`).join('')}</select>`}
+    <label>${T().amount}, ${T().cur}</label><input id="fAmt" class="big" inputmode="numeric" placeholder="0" value="${f.amount ? Math.round(f.amount) : ''}" oninput="fmtAmt(this)">
+    <label>${T().category}</label><div class="cats">${S.me.categories.map(c => `<button type="button" class="${f.category === c ? 'on' : ''}" onclick="S.form.category='${c}';syncForm();render()">${esc(T().cat[c] || c)}</button>`).join('')}</div>
+    <label>${T().comment}</label><textarea id="fCom" rows="2" placeholder="${T().commentPh}">${esc(f.comment || '')}</textarea>
+    <button class="btn" id="fSave" onclick="saveExp()">${T().save}</button>
+    ${ed ? `<button class="btn red" onclick="delExp(${ed})">🗑 ${T().del}</button><button class="btn sec" onclick="setView('expenses',{editing:null})">${T().cancel}</button>` : ''}</div>`;
+}
+function fmtAmt(el) { const d = el.value.replace(/\D/g, ''); el.value = d ? (+d).toLocaleString('ru-RU').replace(/\u00a0|\u202f|,/g, ' ') : ''; }
+function syncForm() {
+  if ($('fObj')) S.form.object_id = $('fObj').value;
+  if ($('fAmt')) S.form.amount = +($('fAmt').value.replace(/\D/g, '')) || '';
+  if ($('fCom')) S.form.comment = $('fCom').value;
+}
+async function saveExp() {
+  syncForm(); const f = S.form;
+  if ((!S.editing && !f.object_id) || !f.amount || !f.category) return toast(T().fill, true);
+  $('fSave').disabled = true;
+  try {
+    const body = {object_id: +f.object_id, amount: f.amount, category: f.category, comment: f.comment || ''};
+    if (S.editing) await api(`/api/app/expenses/${S.editing}`, {method: 'POST', body});
+    else await api('/api/app/expenses', {method: 'POST', body});
+    toast(T().saved); await Promise.all([loadExps(), loadObjs()]);
+    setView('expenses', {editing: null, form: {}});
+  } catch (e) { toast(T().err, true); $('fSave').disabled = false; }
+}
+async function delExp(id) {
+  if (!await confirmBox(T().delQ)) return;
+  try { await api(`/api/app/expenses/${id}`, {method: 'DELETE'}); toast(T().deleted);
+        await Promise.all([loadExps(), loadObjs()]); setView('expenses', {editing: null, form: {}}); } catch (e) { toast(T().err, true); }
+}
+
+function vExpenses() {
+  if (!S.exps.length) return `<div class="empty">🧾<br>${T().noExp}</div>`;
+  const total = S.exps.reduce((s, e) => s + e.amount, 0);
+  return `<div class="card row between"><span class="mute">${T().total} (${S.exps.length})</span><b>${money(total)}</b></div>
+    <div class="card">${S.exps.map(e => `<div class="li" ${e.editable ? `onclick="editExp(${e.id})" style="cursor:pointer"` : ''}>
+      <div class="grow"><div class="row between"><span class="amt">${money(e.amount)}</span><span class="mute">${esc(e.created_at.slice(5))}</span></div>
+      <div class="mute">#${e.object_id} ${esc(e.client_name || '')} · ${esc(T().cat[e.category] || e.category || '')}${e.updated_at !== e.created_at ? ' · ' + T().edited : ''}</div>
+      ${e.comment ? `<div style="font-size:14px">${esc(e.comment)}</div>` : ''}
+      <div class="mute">👤 ${esc(e.user_name || T().boss)}</div></div>
+      ${e.editable ? '<span style="color:var(--blue)">✎</span>' : ''}</div>`).join('')}</div>`;
+}
+function editExp(id) {
+  const e = S.exps.find(x => x.id === id); if (!e) return;
+  setView('add', {editing: id, form: {object_id: e.object_id, client_name: e.client_name, amount: e.amount, category: e.category, comment: e.comment}});
+}
+
+function vLang() {
+  return `<div class="card langs"><div class="h">🌐 ${T().lang}</div>
+    ${[['ru','🇷🇺 Русский'],['uz',"🇺🇿 O'zbekcha"],['uzc','🇺🇿 Ўзбекча']].map(([c, n]) =>
+      `<button class="btn ${S.lang === c ? '' : 'sec'}" onclick="setLang('${c}')">${n}</button>`).join('')}</div>`;
+}
+async function setLang(c) { S.lang = c; try { await api('/api/app/lang', {method: 'POST', body: {lang: c}}); } catch (e) {} setView('objects'); }
+
+function render() {
+  const tabs = $('tab'); tabs.style.display = 'flex';
+  tabs.querySelectorAll('button').forEach(b => b.querySelector('span').textContent = T()[b.dataset.v]);
+  const body = {objects: vObjects, object: vObject, add: vAdd, expenses: vExpenses, lang: vLang}[S.view]();
+  $('root').innerHTML = header() + `<main>${body}</main>`;
+}
+document.querySelectorAll('#tab button').forEach(b => b.onclick = () => setView(b.dataset.v, b.dataset.v === 'add' ? {editing: null, form: {}} : {}));
+
+const loadObjs = async () => { S.objs = await api('/api/app/objects'); };
+const loadExps = async () => { S.exps = await api('/api/app/expenses'); };
+(async () => {
+  const guess = ((TG && TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code) || 'ru').startsWith('uz') ? 'uz' : 'ru';
+  S.lang = guess;
+  if (!INIT) { $('root').innerHTML = `<div class="center"><div><div style="font-size:48px">☀</div><p class="mute">${T().openFromTg}</p></div></div>`; return; }
+  try {
+    S.me = await api('/api/app/me'); S.lang = S.me.lang || guess;
+    await Promise.all([loadObjs(), loadExps()]); setView('objects');
+  } catch (e) {
+    $('root').innerHTML = `<div class="center"><div><div style="font-size:48px">🔒</div><h3>${T().noAccess}</h3><p class="mute" style="margin-top:8px">${T().noAccessTxt}</p></div></div>`;
+  }
+})();
+</script>
+</body>
+</html>

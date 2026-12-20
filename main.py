@@ -30,6 +30,7 @@ async def lifespan(app):
         dp = Dispatcher(storage=MemoryStorage())
         dp.include_router(botmod.router)
         botmod.BOT_USERNAME = (await b.get_me()).username
+        await botmod.set_menu_button(b)  # общая кнопка «📱 Приложение», если задан WEBAPP_URL
         state["bot"] = b
         task = asyncio.create_task(dp.start_polling(b, handle_signals=False))
     else:

@@ -11,6 +11,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import bot as botmod
 import db
+import miniapp
 
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
@@ -274,4 +275,5 @@ def create_app(lifespan, get_bot):
         return back("/teams")
 
     app.include_router(r)
+    app.include_router(miniapp.create_router(get_bot))
     return app

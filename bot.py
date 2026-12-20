@@ -7,7 +7,7 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (CallbackQuery, InlineKeyboardButton as IB, InlineKeyboardMarkup,
-                           KeyboardButton, Message, ReplyKeyboardMarkup)
+                           KeyboardButton, MenuButtonWebApp, Message, ReplyKeyboardMarkup, WebAppInfo)
 
 import db
 from i18n import LANGS, all_variants, cat, t
@@ -17,6 +17,7 @@ ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split("
 CURRENCY = os.getenv("CURRENCY", "сум")
 NOTIFY_EXPENSES = os.getenv("NOTIFY_ADMIN_EXPENSES", "1") == "1"
 BOT_USERNAME = ""  # заполняется при запуске
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").rstrip("/")  # https-адрес сервера; пусто — Mini App выключен
 
 router = Router()
 
@@ -93,6 +94,22 @@ NOT_MENU = ~F.text.in_(MENU_TEXTS)  # чтобы кнопки меню рабо�
 def btn(key):
     """Фильтр нажатия кнопки меню на любом языке."""
     return F.text.in_(all_variants(key))
+
+
+# ---------- Mini App ----------
+def app_url():
+    return f"{WEBAPP_URL}/app" if WEBAPP_URL.startswith("https://") else ""
+
+
+async def set_menu_button(bot: Bot, chat_id=None, lang="ru"):
+    """Кнопка «📱 Приложение» слева от поля ввода."""
+    if not app_url():
+        return
+    try:
+        await bot.set_chat_menu_button(chat_id=chat_id, menu_button=MenuButtonWebApp(
+            text=t(lang, "btn_app"), web_app=WebAppInfo(url=app_url())))
+    except Exception as e:
+        log.warning("menu button: %s", e)
 
 
 # ---------- рассылка: каждому на его языке ----------
@@ -177,6 +194,11 @@ async def apply_action(bot, act, oid, actor=None, lang="ru", qty=0, comment="", 
     return "?"
 
 
+async def notify_new_expense(bot, u, e):
+    await notify_admins(bot, lambda alg: (
+        t(alg, "admin_new_exp", name=u["name"], team=e["team_name"] or "", line=expense_line(e, alg)), None))
+
+
 async def notify_new_object(bot, o):
     """Вызывается веб-панелью при создании объекта."""
     for k in db.KINDS:
@@ -210,6 +232,9 @@ async def show_home(msg: Message, tg_id, u):
     teams = ", ".join(tm["name"] for tm in db.user_teams(u["id"])) or "—"
     role = t(lg, "role_admin") if is_admin(tg_id) else t(lg, "role_team", teams=teams)
     await msg.answer(t(lg, "hello", name=u["name"], role=role), reply_markup=menu(tg_id))
+    if app_url():
+        await set_menu_button(msg.bot, tg_id, lg)
+        await msg.answer(t(lg, "open_app"), reply_markup=kb([[IB(text=t(lg, "btn_app"), web_app=WebAppInfo(url=app_url()))]]))
 
 
 @router.message(CommandStart())
@@ -326,8 +351,7 @@ async def _save_expense(msg: Message, tg_user, state: FSMContext, bot: Bot, comm
     await msg.answer(t(lg, "saved", line=expense_line(e, lg)), reply_markup=menu(tg_user.id))
     await msg.answer(t(lg, "if_mistake"), reply_markup=kb([[IB(text=t(lg, "btn_edit"), callback_data=f"ee:{eid}")]]))
     if NOTIFY_EXPENSES and not is_admin(tg_user.id):
-        await notify_admins(bot, lambda alg: (
-            t(alg, "admin_new_exp", name=u["name"], team=e["team_name"] or "", line=expense_line(e, alg)), None))
+        await notify_new_expense(bot, u, e)
 
 
 @router.message(AddExp.comment, NOT_MENU)
