@@ -142,8 +142,9 @@ def create_app(lifespan, get_bot):
         for e in exps:
             key = e["team_name"] or "Руководитель"
             by_team[key] = by_team.get(key, 0) + e["amount"]
-        acts = [(a, botmod.action_label("ru", a)) for a in botmod.available_actions(o, {}, True)]
+        acts = [(a, botmod.action_label("ru", a)) for a in botmod.available_actions(o, {}, True) if a != "ship"]
         return render(request, "object.html", o=o, payments=db.payments(oid), exps=exps,
+                      shipments=db.shipments(oid),
                       by_team=by_team, acts=acts, teams=teams_by_kind(),
                       all_teams=db.list_teams(active=False))
 
@@ -170,9 +171,22 @@ def create_app(lifespan, get_bot):
     @r.post("/objects/{oid}/action")
     async def object_action(request: Request, oid: int, act: str = Form(...)):
         o = db.get_object(oid)
-        if o and act in botmod.available_actions(o, {}, True):
+        if o and act != "ship" and act in botmod.available_actions(o, {}, True):
             flash(request, await botmod.apply_action(get_bot(), act, oid))
         return back(f"/objects/{oid}")
+
+    # ---------- отгрузки ----------
+    @r.post("/objects/{oid}/shipments")
+    async def add_shipment(request: Request, oid: int, qty: str = Form(...), comment: str = Form("")):
+        n = int(num(qty))
+        if n > 0:
+            flash(request, await botmod.apply_action(get_bot(), "ship", oid, qty=n, comment=comment.strip()))
+        return back(f"/objects/{oid}#shipments")
+
+    @r.post("/shipments/{sid}/delete")
+    async def delete_shipment(request: Request, sid: int):
+        sh = db.delete_shipment(sid)
+        return back(f"/objects/{sh['object_id']}#shipments" if sh else "/")
 
     # ---------- оплаты ----------
     @r.post("/objects/{oid}/payments")

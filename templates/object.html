@@ -25,7 +25,7 @@
   <h2>Этапы</h2>
   <table>
     <tr><th>Этап</th><th>Исполнитель</th><th>Завершено</th></tr>
-    <tr><td>🚚 Отгрузка со склада</td><td>{{ o.supply_team or '—' }}</td><td>{{ o.shipped_at or '' }}</td></tr>
+    <tr><td>🚚 Отгрузка со склада{% if o.shipped_qty %} — {{ o.shipped_qty }} шт.{% endif %}</td><td>{{ o.supply_team or '—' }}</td><td>{{ o.shipped_at or '' }}</td></tr>
     <tr><td>🔥 Сварка</td><td>{{ o.welding_team or '—' }}</td><td>{{ o.welding_done_at or '' }}</td></tr>
     <tr><td>⚡ Электромонтаж</td><td>{{ o.electric_team or '—' }}</td><td>{{ o.electric_done_at or '' }}</td></tr>
     <tr><td>🏁 Сдача клиенту</td><td>Руководитель</td><td>{{ o.closed_at or '' }}</td></tr>
@@ -39,6 +39,24 @@
     {% endfor %}
   </div>
   <p class="mute">Кнопки рассылают уведомления в бот, как если бы отметила бригада.</p>
+  {% endif %}
+</div>
+
+<div class="card" id="shipments">
+  <h2>Отгрузки панелей — {{ o.shipped_qty }} шт.</h2>
+  <table>
+    {% for sh in shipments %}
+    <tr><td>{{ sh.created_at }}</td><td><b>{{ sh.qty }} шт.</b></td><td>{{ sh.user_name or 'Руководитель' }}<div class="mute">{{ sh.comment or '' }}</div></td>
+      <td style="text-align:right"><form method="post" action="/shipments/{{ sh.id }}/delete" class="inline" onsubmit="return confirm('Удалить отгрузку?')"><button class="btn red sm">✕</button></form></td></tr>
+    {% else %}<tr><td class="mute">Отгрузок пока не было</td></tr>{% endfor %}
+  </table>
+  {% if o.status != 'closed' %}
+  <form method="post" action="/objects/{{ o.id }}/shipments" class="row" style="margin-top:10px">
+    <input name="qty" inputmode="numeric" placeholder="Кол-во панелей" required style="flex:1;min-width:120px">
+    <input name="comment" placeholder="Комментарий (модель, машина…)" style="flex:2;min-width:160px">
+    <button class="btn">🚚 Отгрузить</button>
+  </form>
+  <p class="mute">Сварщики объекта получат уведомление в боте.</p>
   {% endif %}
 </div>
 

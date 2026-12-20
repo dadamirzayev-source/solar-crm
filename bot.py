@@ -121,7 +121,7 @@ def action_label(lang, act):
 
 def available_actions(obj, roles, admin):
     acts = []
-    if not obj["shipped_at"] and obj["status"] != "closed" and ("supply" in roles or admin):
+    if obj["status"] != "closed" and ("supply" in roles or admin):  # отгрузок может быть несколько
         acts.append("ship")
     if obj["status"] == "welding" and ("welding" in roles or admin):
         acts.append("weld")
@@ -132,7 +132,7 @@ def available_actions(obj, roles, admin):
     return acts
 
 
-async def apply_action(bot, act, oid, actor=None, lang="ru"):
+async def apply_action(bot, act, oid, actor=None, lang="ru", qty=0, comment="", user_id=None):
     """Меняет этап объекта и рассылает уведомления. Возвращает текст результата на языке lang."""
     o = db.get_object(oid)
     if not o:
@@ -143,12 +143,15 @@ async def apply_action(bot, act, oid, actor=None, lang="ru"):
         return actor or t(lg, "role_admin")
 
     if act == "ship":
-        db.set_object(oid, shipped_at=now)
-        if bot:
-            build = lambda lg: (t(lg, "n_shipped", obj=obj_title(o), actor=who(lg)), None)
+        db.add_shipment(oid, qty, comment, user_id)
+        total = db.get_object(oid)["shipped_qty"]
+        note = f"\n📝 {comment}" if comment else ""
+        if bot:  # сварщики этого объекта + руководитель
+            build = lambda lg: (t(lg, "n_shipped", qty=qty, obj=obj_title(o), actor=who(lg),
+                                  comment=note, total=total), None)
             await send_each(bot, db.team_tg_ids(o["welding_team_id"]), build)
             await notify_admins(bot, build)
-        return t(lang, "res_shipped")
+        return t(lang, "res_shipped", qty=qty)
     if act == "weld":
         if o["status"] != "welding":
             return t(lang, "res_weld_closed")
@@ -185,6 +188,11 @@ async def notify_new_object(bot, o):
 class AddExp(StatesGroup):
     amount = State()
     category = State()
+    comment = State()
+
+
+class Ship(StatesGroup):
+    qty = State()
     comment = State()
 
 
@@ -469,7 +477,7 @@ async def my_objects(m: Message, state: FSMContext):
         roles = db.user_roles_on_object(u["id"], o)
         text = (f"🏗 {obj_title(o)}\n📞 {o['phone'] or '-'}\n⚡ {kw_str(lg, o['kw'])}\n"
                 + t(lg, "stage", stage=t(lg, f"st_{o['status']}"))
-                + (t(lg, "shipped_mark") if o["shipped_at"] else ""))
+                + (t(lg, "shipped_mark", qty=o["shipped_qty"]) if o["shipped_qty"] else ""))
         if admin:
             text += "\n\n" + t(lg, "admin_card", price=money(o["price"], lg), paid=money(o["paid"], lg),
                                debt=money(o["debt"], lg), spent=money(o["spent"], lg))
@@ -479,6 +487,51 @@ async def my_objects(m: Message, state: FSMContext):
         rows = [[IB(text=action_label(lg, a), callback_data=f"do:{a}:{o['id']}")]
                 for a in available_actions(o, roles, admin)]
         await m.answer(text, reply_markup=kb(rows) if rows else None)
+
+
+@router.callback_query(F.data.startswith("do:ship:"))
+async def ship_start(c: CallbackQuery, state: FSMContext):
+    oid, lg = int(c.data.split(":")[2]), L(c.from_user.id)
+    u, o = me(c.from_user), db.get_object(oid)
+    roles = db.user_roles_on_object(u["id"], o) if o else {}
+    if not o or "ship" not in available_actions(o, roles, is_admin(c.from_user.id)):
+        return await c.answer(t(lg, "not_available"), show_alert=True)
+    await state.set_state(Ship.qty)
+    await state.update_data(oid=oid)
+    await c.message.answer(t(lg, "ship_qty", obj=obj_title(o)), reply_markup=cancel_kb(lg))
+    await c.answer()
+
+
+@router.message(Ship.qty, NOT_MENU)
+async def ship_qty(m: Message, state: FSMContext):
+    lg = L(m.from_user.id)
+    txt = (m.text or "").replace(" ", "")
+    if not txt.isdigit() or int(txt) <= 0:
+        return await m.answer(t(lg, "bad_qty"))
+    await state.update_data(qty=int(txt))
+    await state.set_state(Ship.comment)
+    await m.answer(t(lg, "ship_comment"),
+                   reply_markup=kb([[IB(text=t(lg, "no_comment"), callback_data="ship_nocomment")]]))
+
+
+async def _ship_save(msg: Message, tg_user, state: FSMContext, bot: Bot, comment):
+    d = await state.get_data()
+    await state.clear()
+    u, lg = me(tg_user), L(tg_user.id)
+    result = await apply_action(bot, "ship", d["oid"], actor=u["name"], lang=lg,
+                                qty=d["qty"], comment=comment, user_id=u["id"])
+    await msg.answer(f"✅ {result}", reply_markup=menu(tg_user.id))
+
+
+@router.message(Ship.comment, NOT_MENU)
+async def ship_comment(m: Message, state: FSMContext, bot: Bot):
+    await _ship_save(m, m.from_user, state, bot, (m.text or "").strip())
+
+
+@router.callback_query(Ship.comment, F.data == "ship_nocomment")
+async def ship_nocomment(c: CallbackQuery, state: FSMContext, bot: Bot):
+    await c.answer()
+    await _ship_save(c.message, c.from_user, state, bot, "")
 
 
 @router.callback_query(F.data.startswith("do:"))
@@ -497,7 +550,7 @@ async def action_do(c: CallbackQuery, bot: Bot):
     u, o, lg = me(c.from_user), db.get_object(int(oid)), L(c.from_user.id)
     admin = is_admin(c.from_user.id)
     roles = db.user_roles_on_object(u["id"], o) if o else {}
-    if not o or act not in available_actions(o, roles, admin):
+    if not o or act == "ship" or act not in available_actions(o, roles, admin):
         return await c.answer(t(lg, "not_available"), show_alert=True)
     result = await apply_action(bot, act, int(oid), actor=u["name"], lang=lg)
     await c.message.edit_text(f"✅ {result}")

@@ -30,7 +30,7 @@
     <b>#{{ o.id }} {{ o.client_name }}</b>
     <span class="badge {{ o.status }}">{{ o.status_label }}</span>
   </div>
-  <div class="mute">📍 {{ o.address or '—' }} · 📞 {{ o.phone or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_at %} · 🚚 отгружено{% endif %}</div>
+  <div class="mute">📍 {{ o.address or '—' }} · 📞 {{ o.phone or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}</div>
   <div class="money">
     <div>Договор<b>{{ o.price|money }}</b></div>
     <div>Оплачено<b class="ok">{{ o.paid|money }}</b></div>

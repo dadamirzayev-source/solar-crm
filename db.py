@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS expenses(
   id INTEGER PRIMARY KEY, object_id INTEGER REFERENCES objects(id) ON DELETE CASCADE,
   team_id INTEGER, user_id INTEGER, amount REAL NOT NULL, category TEXT, comment TEXT,
   created_at TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS shipments(
+  id INTEGER PRIMARY KEY, object_id INTEGER REFERENCES objects(id) ON DELETE CASCADE,
+  qty INTEGER NOT NULL, comment TEXT, user_id INTEGER, created_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_exp_obj ON expenses(object_id);
 CREATE INDEX IF NOT EXISTS ix_pay_obj ON payments(object_id);
 """
@@ -181,6 +184,7 @@ OBJ_SELECT = """
 SELECT o.*,
   COALESCE((SELECT SUM(amount) FROM payments p WHERE p.object_id=o.id),0) AS paid,
   COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.object_id=o.id),0) AS spent,
+  COALESCE((SELECT SUM(qty) FROM shipments s WHERE s.object_id=o.id),0) AS shipped_qty,
   wt.name AS welding_team, et.name AS electric_team, st.name AS supply_team
 FROM objects o
 LEFT JOIN teams wt ON wt.id=o.welding_team_id
@@ -256,6 +260,27 @@ def set_object(oid, **kw):
 
 def delete_object(oid):
     ex("DELETE FROM objects WHERE id=?", (oid,))
+
+
+# ---------- отгрузки панелей ----------
+def add_shipment(oid, qty, comment, user_id=None):
+    sid = ex("INSERT INTO shipments(object_id,qty,comment,user_id,created_at) VALUES(?,?,?,?,?)",
+             (oid, qty, comment, user_id, now()))
+    ex("UPDATE objects SET shipped_at=? WHERE id=? AND shipped_at IS NULL", (now(), oid))
+    return sid
+
+
+def shipments(oid):
+    return q("SELECT s.*, u.name AS user_name FROM shipments s LEFT JOIN users u ON u.id=s.user_id "
+             "WHERE s.object_id=? ORDER BY s.created_at", (oid,))
+
+
+def delete_shipment(sid):
+    s = q1("SELECT * FROM shipments WHERE id=?", (sid,))
+    ex("DELETE FROM shipments WHERE id=?", (sid,))
+    if s and not q1("SELECT 1 FROM shipments WHERE object_id=?", (s["object_id"],)):
+        ex("UPDATE objects SET shipped_at=NULL WHERE id=?", (s["object_id"],))
+    return s
 
 
 # ---------- оплаты ----------
