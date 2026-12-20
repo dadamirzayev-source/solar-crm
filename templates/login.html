@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card" style="max-width:360px;margin:60px auto">
-  <h1>☀ Вход</h1>
-  <form method="post" action="/login">
-    <label>Пароль руководителя</label>
+<div style="max-width:360px;margin:12vh auto 0">
+  <div class="hero" style="text-align:center;padding:28px 16px">
+    <div style="font-size:44px">☀</div>
+    <h1 style="margin:4px 0 0">Solar</h1>
+    <div class="meta" style="align-items:center">Панель руководителя</div>
+  </div>
+  <form method="post" action="/login" class="card">
+    <label>Пароль</label>
     <input type="password" name="password" autofocus required>
-    <p><button class="btn" style="width:100%">Войти</button></p>
+    <button class="btn wide" style="margin-top:14px">Войти</button>
   </form>
 </div>
 {% endblock %}

@@ -1,120 +1,136 @@
 {% extends "base.html" %}
+{% block topleft %}<a class="ic" href="/">‹</a>{% endblock %}
+{% block toptitle %}Объект #{{ o.id }}{% endblock %}
+{% block topright %}<a class="ic" href="/objects/{{ o.id }}/edit" title="Изменить">✎</a>{% endblock %}
 {% block content %}
-<div class="row between">
-  <h1>#{{ o.id }} {{ o.client_name }} <span class="badge {{ o.status }}">{{ o.status_label }}</span></h1>
-  <a class="btn sec" href="/objects/{{ o.id }}/edit">✏️ Изменить</a>
+{% set idx = ['welding','electric','ready','closed'].index(o.status) %}
+{% set pct = ((o.paid / o.price * 100) if o.price else 0)|round|int %}
+
+<div class="hero">
+  <span class="chip {{ o.status }}">{{ o.status_label }}</span>
+  <h1>{{ o.client_name }}</h1>
+  <div class="meta">
+    <span>📍 {{ o.address or '—' }}</span>
+    <span>📞 {% if o.phone %}<a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% else %}—{% endif %}</span>
+    <span><b>{{ '%g'|format(o.kw or 0) }} кВт</b> · создан {{ o.created_at[:10] }}</span>
+  </div>
 </div>
 
-<div class="card">
-  <div class="form2">
-    <div>📍 {{ o.address or '—' }}</div>
-    <div>📞 {% if o.phone %}<a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% else %}—{% endif %}</div>
-    <div>⚡ {{ '%g'|format(o.kw or 0) }} кВт</div>
-    <div class="mute">Создан {{ o.created_at }}</div>
-  </div>
-  <div class="money">
-    <div>Договор<b>{{ o.price|money }}</b></div>
-    <div>Оплачено<b class="ok">{{ o.paid|money }}</b></div>
-    <div>Долг клиента<b class="{{ 'debt' if o.debt > 0 }}">{{ o.debt|money }}</b></div>
-    <div>Расходы<b>{{ o.spent|money }}</b></div>
-  </div>
-  <p class="mute" style="margin-bottom:0">Договор − расходы: <b>{{ o.profit|money }}</b>{% if o.note %} · {{ o.note }}{% endif %}</p>
+<div class="grid2" style="margin-bottom:10px">
+  <div class="tile"><small>Договор</small><b>{{ o.price|money }}</b></div>
+  <div class="tile"><small>Оплачено</small><b class="ok">{{ o.paid|money }}</b></div>
+  <div class="tile"><small>Долг клиента</small><b class="{{ 'bad' if o.debt > 0 }}">{{ o.debt|money }}</b></div>
+  <div class="tile"><small>Расходы</small><b>{{ o.spent|money }}</b></div>
 </div>
+<div class="bar"><div style="width:{{ [pct, 100]|min }}%"></div></div>
+<div class="row between mute" style="margin:6px 2px 12px"><span>Оплачено {{ pct }}%</span><span>Договор − расходы: <b style="color:var(--ink)">{{ o.profit|money }}</b></span></div>
+
+{% if o.note %}<div class="card">📝 {{ o.note }}</div>{% endif %}
+
+{% if acts %}
+<div class="acts">
+  {% for a, label in acts %}
+  <form method="post" action="/objects/{{ o.id }}/action" class="full" onsubmit="return confirm('{{ label }}?')">
+    <input type="hidden" name="act" value="{{ a }}"><button class="btn wide">{{ label }}</button>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
 
 <div class="card">
-  <h2>Этапы</h2>
-  <table>
-    <tr><th>Этап</th><th>Исполнитель</th><th>Завершено</th></tr>
-    <tr><td>🚚 Отгрузка со склада{% if o.shipped_qty %} — {{ o.shipped_qty }} шт.{% endif %}</td><td>{{ o.supply_team or '—' }}</td><td>{{ o.shipped_at or '' }}</td></tr>
-    <tr><td>🔥 Сварка</td><td>{{ o.welding_team or '—' }}</td><td>{{ o.welding_done_at or '' }}</td></tr>
-    <tr><td>⚡ Электромонтаж</td><td>{{ o.electric_team or '—' }}</td><td>{{ o.electric_done_at or '' }}</td></tr>
-    <tr><td>🏁 Сдача клиенту</td><td>Руководитель</td><td>{{ o.closed_at or '' }}</td></tr>
-  </table>
-  {% if acts %}
-  <div class="row" style="margin-top:10px">
-    {% for a, label in acts %}
-    <form method="post" action="/objects/{{ o.id }}/action" class="inline" onsubmit="return confirm('{{ label }}?')">
-      <input type="hidden" name="act" value="{{ a }}"><button class="btn green sm">{{ label }}</button>
-    </form>
-    {% endfor %}
-  </div>
-  <p class="mute">Кнопки рассылают уведомления в бот, как если бы отметила бригада.</p>
-  {% endif %}
+  <div class="h">Этапы</div>
+  <div class="st {{ 'done' if o.shipped_at else ('now' if idx == 0 else '') }}"><i>{{ '✓' if o.shipped_at else '1' }}</i>
+    <div><b>Отгрузка{% if o.shipped_qty %} · {{ o.shipped_qty }} шт.{% endif %}</b><small>{{ o.supply_team or 'не назначен' }}{% if o.shipped_at %} · {{ o.shipped_at }}{% endif %}</small></div></div>
+  <div class="st {{ 'done' if idx > 0 else 'now' }}"><i>{{ '✓' if idx > 0 else '2' }}</i>
+    <div><b>Сварка</b><small>{{ o.welding_team or 'не назначена' }}{% if o.welding_done_at %} · {{ o.welding_done_at }}{% elif idx == 0 %} · в работе{% endif %}</small></div></div>
+  <div class="st {{ 'done' if idx > 1 else ('now' if idx == 1 else '') }}"><i>{{ '✓' if idx > 1 else '3' }}</i>
+    <div><b>Электромонтаж</b><small>{{ o.electric_team or 'не назначен' }}{% if o.electric_done_at %} · {{ o.electric_done_at }}{% elif idx == 1 %} · в работе{% endif %}</small></div></div>
+  <div class="st {{ 'done' if idx > 2 else ('now' if idx == 2 else '') }}"><i>{{ '✓' if idx > 2 else '4' }}</i>
+    <div><b>Сдача клиенту</b><small>Руководитель{% if o.closed_at %} · {{ o.closed_at }}{% endif %}</small></div></div>
 </div>
 
 <div class="card" id="shipments">
-  <h2>Отгрузки панелей — {{ o.shipped_qty }} шт.</h2>
-  <table>
-    {% for sh in shipments %}
-    <tr><td>{{ sh.created_at }}</td><td><b>{{ sh.qty }} шт.</b></td><td>{{ sh.user_name or 'Руководитель' }}<div class="mute">{{ sh.comment or '' }}</div></td>
-      <td style="text-align:right"><form method="post" action="/shipments/{{ sh.id }}/delete" class="inline" onsubmit="return confirm('Удалить отгрузку?')"><button class="btn red sm">✕</button></form></td></tr>
-    {% else %}<tr><td class="mute">Отгрузок пока не было</td></tr>{% endfor %}
-  </table>
+  <div class="row between"><div class="h" style="margin:0">🚚 Отгрузки панелей</div><b>{{ o.shipped_qty }} шт.</b></div>
+  {% for sh in shipments %}
+  <div class="li">
+    <div class="grow"><b>{{ sh.qty }} шт.</b> · {{ sh.user_name or 'Руководитель' }}<div class="mute">{{ sh.created_at }}{% if sh.comment %} · {{ sh.comment }}{% endif %}</div></div>
+    <form method="post" action="/shipments/{{ sh.id }}/delete" onsubmit="return confirm('Удалить отгрузку?')"><button class="btn red sm">✕</button></form>
+  </div>
+  {% else %}<div class="mute" style="padding:8px 0">Отгрузок пока не было</div>{% endfor %}
   {% if o.status != 'closed' %}
-  <form method="post" action="/objects/{{ o.id }}/shipments" class="row" style="margin-top:10px">
-    <input name="qty" inputmode="numeric" placeholder="Кол-во панелей" required style="flex:1;min-width:120px">
-    <input name="comment" placeholder="Комментарий (модель, машина…)" style="flex:2;min-width:160px">
-    <button class="btn">🚚 Отгрузить</button>
-  </form>
-  <p class="mute">Сварщики объекта получат уведомление в боте.</p>
+  <details class="add"><summary>＋ Отгрузить панели</summary>
+    <form method="post" action="/objects/{{ o.id }}/shipments">
+      <div class="form2">
+        <div><label>Количество, шт.</label><input name="qty" inputmode="numeric" required></div>
+        <div><label>Комментарий</label><input name="comment" placeholder="Модель, машина…"></div>
+      </div>
+      <button class="btn wide" style="margin-top:12px">🚚 Отгрузить</button>
+      <p class="mute" style="margin-top:6px">Сварщики объекта получат уведомление в боте.</p>
+    </form>
+  </details>
   {% endif %}
 </div>
 
 <div class="card" id="payments">
-  <h2>Оплаты клиента</h2>
-  <table>
-    {% for p in payments %}
-    <tr><td>{{ p.paid_at }}</td><td><b>{{ p.amount|money }}</b></td><td>{{ p.note or '' }}</td>
-      <td style="text-align:right"><form method="post" action="/payments/{{ p.id }}/delete" class="inline" onsubmit="return confirm('Удалить оплату?')"><button class="btn red sm">✕</button></form></td></tr>
-    {% else %}<tr><td class="mute">Оплат нет</td></tr>{% endfor %}
-  </table>
-  <form method="post" action="/objects/{{ o.id }}/payments" class="row" style="margin-top:10px">
-    <input name="amount" inputmode="decimal" placeholder="Сумма" required style="flex:1;min-width:120px">
-    <input name="note" placeholder="Примечание (предоплата, 2-й платёж…)" style="flex:2;min-width:160px">
-    <input name="paid_at" type="datetime-local" style="flex:1;min-width:170px">
-    <button class="btn">+ Оплата</button>
-  </form>
+  <div class="row between"><div class="h" style="margin:0">💵 Оплаты клиента</div><b class="ok">{{ o.paid|money }}</b></div>
+  {% for p in payments %}
+  <div class="li">
+    <div class="grow"><span class="amt ok">{{ p.amount|money }}</span><div class="mute">{{ p.paid_at }}{% if p.note %} · {{ p.note }}{% endif %}</div></div>
+    <form method="post" action="/payments/{{ p.id }}/delete" onsubmit="return confirm('Удалить оплату?')"><button class="btn red sm">✕</button></form>
+  </div>
+  {% else %}<div class="mute" style="padding:8px 0">Оплат пока нет</div>{% endfor %}
+  <details class="add"><summary>＋ Добавить оплату</summary>
+    <form method="post" action="/objects/{{ o.id }}/payments">
+      <div class="form2">
+        <div><label>Сумма</label><input name="amount" inputmode="decimal" required></div>
+        <div><label>Дата</label><input name="paid_at" type="datetime-local"></div>
+      </div>
+      <label>Примечание</label><input name="note" placeholder="Предоплата, 2-й платёж…">
+      <button class="btn wide" style="margin-top:12px">Сохранить оплату</button>
+    </form>
+  </details>
 </div>
 
 <div class="card" id="expenses">
-  <h2>Расходы — {{ o.spent|money }}</h2>
-  {% if by_team %}<p class="mute">{% for k, v in by_team.items() %}{{ k }}: <b>{{ v|money }}</b>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
-  <table>
-    <tr><th>Дата</th><th>Кто</th><th>Сумма</th><th>Описание</th><th></th></tr>
-    {% for e in exps %}
-    <tr>
-      <td>{{ e.created_at }}{% if e.updated_at != e.created_at %}<div class="mute">изм. {{ e.updated_at }}</div>{% endif %}</td>
-      <td>{{ e.team_name or 'Руководитель' }}<div class="mute">{{ e.user_name or '' }}</div></td>
-      <td><b>{{ e.amount|money }}</b></td>
-      <td>{{ e.category or '' }}<div class="mute">{{ e.comment or '' }}</div>
-        <details><summary>изменить</summary>
-          <form method="post" action="/expenses/{{ e.id }}/edit">
-            <input name="amount" inputmode="decimal" value="{{ '%.0f'|format(e.amount) }}">
-            <select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c==e.category }}>{{ c }}</option>{% endfor %}</select>
-            <select name="team_id"><option value="">Руководитель</option>
-              {% for t in all_teams %}<option value="{{ t.id }}" {{ 'selected' if t.id==e.team_id }}>{{ t.name }}</option>{% endfor %}</select>
-            <input name="comment" value="{{ e.comment or '' }}" placeholder="Комментарий">
-            <button class="btn sm">Сохранить</button>
-          </form>
-        </details></td>
-      <td style="text-align:right"><form method="post" action="/expenses/{{ e.id }}/delete" class="inline" onsubmit="return confirm('Удалить расход?')"><button class="btn red sm">✕</button></form></td>
-    </tr>
-    {% else %}<tr><td class="mute" colspan="5">Расходов пока нет</td></tr>{% endfor %}
-  </table>
-  <h2 style="margin-top:14px">Добавить расход</h2>
-  <form method="post" action="/objects/{{ o.id }}/expenses">
-    <div class="form2">
-      <div><label>Сумма</label><input name="amount" inputmode="decimal" required></div>
-      <div><label>Категория</label><select name="category">{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select></div>
-      <div><label>Чей расход</label><select name="team_id"><option value="">Руководитель</option>
-        {% for k in KINDS %}{% for t in teams[k] %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}{% endfor %}</select></div>
-      <div><label>Комментарий</label><input name="comment" placeholder="Кабель, автомат, трёхфазка…"></div>
+  <div class="row between"><div class="h" style="margin:0">🧾 Расходы</div><b>{{ o.spent|money }}</b></div>
+  {% if by_team %}<div class="row" style="margin:8px 0 2px">{% for k, v in by_team.items() %}<span class="chip" style="color:var(--ink)">{{ k }}: {{ v|money }}</span>{% endfor %}</div>{% endif %}
+  {% for e in exps %}
+  <div class="li">
+    <div class="grow">
+      <div class="row between"><span class="amt">{{ e.amount|money }}</span><span class="mute">{{ e.created_at }}</span></div>
+      <div class="mute">{{ e.team_name or 'Руководитель' }}{% if e.user_name %} · {{ e.user_name }}{% endif %} · {{ e.category or '' }}{% if e.updated_at != e.created_at %} · изм.{% endif %}</div>
+      {% if e.comment %}<div style="font-size:14px">{{ e.comment }}</div>{% endif %}
+      <details class="edit"><summary>изменить</summary>
+        <form method="post" action="/expenses/{{ e.id }}/edit" style="margin-top:6px">
+          <div class="form2">
+            <div><label>Сумма</label><input name="amount" inputmode="decimal" value="{{ '%.0f'|format(e.amount) }}"></div>
+            <div><label>Категория</label><select name="category">{% for c in CATEGORIES %}<option {{ 'selected' if c==e.category }}>{{ c }}</option>{% endfor %}</select></div>
+            <div><label>Чей расход</label><select name="team_id"><option value="">Руководитель</option>
+              {% for t in all_teams %}<option value="{{ t.id }}" {{ 'selected' if t.id==e.team_id }}>{{ t.name }}</option>{% endfor %}</select></div>
+            <div><label>Комментарий</label><input name="comment" value="{{ e.comment or '' }}"></div>
+          </div>
+          <div class="row" style="margin-top:10px"><button class="btn sm">Сохранить</button></div>
+        </form>
+      </details>
     </div>
-    <p><button class="btn">+ Расход</button></p>
-  </form>
+    <form method="post" action="/expenses/{{ e.id }}/delete" onsubmit="return confirm('Удалить расход?')"><button class="btn red sm">✕</button></form>
+  </div>
+  {% else %}<div class="mute" style="padding:8px 0">Расходов пока нет</div>{% endfor %}
+  <details class="add"><summary>＋ Добавить расход</summary>
+    <form method="post" action="/objects/{{ o.id }}/expenses">
+      <div class="form2">
+        <div><label>Сумма</label><input name="amount" inputmode="decimal" required></div>
+        <div><label>Категория</label><select name="category">{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select></div>
+        <div><label>Чей расход</label><select name="team_id"><option value="">Руководитель</option>
+          {% for k in KINDS %}{% for t in teams[k] %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}{% endfor %}</select></div>
+        <div><label>Комментарий</label><input name="comment" placeholder="Кабель, автомат, трёхфазка…"></div>
+      </div>
+      <button class="btn wide" style="margin-top:12px">Сохранить расход</button>
+    </form>
+  </details>
 </div>
 
-<form method="post" action="/objects/{{ o.id }}/delete" onsubmit="return confirm('Удалить объект со всеми оплатами и расходами?')">
+<form method="post" action="/objects/{{ o.id }}/delete" onsubmit="return confirm('Удалить объект со всеми оплатами и расходами?')" style="text-align:center;margin:20px 0">
   <button class="btn red sm">Удалить объект</button>
 </form>
 {% endblock %}

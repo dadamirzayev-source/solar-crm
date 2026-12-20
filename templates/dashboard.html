@@ -1,44 +1,49 @@
 {% extends "base.html" %}
+{% block toptitle %}{{ 'Долги клиентов' if status == 'debt' else 'Объекты' }}{% endblock %}
 {% block content %}
-<div class="row between"><h1>Объекты</h1><a class="btn" href="/objects/new">+ Новый объект</a></div>
+{% macro dots(o) -%}
+{%- set idx = ['welding','electric','ready','closed'].index(o.status) -%}
+<div class="dots">
+  <span class="{{ 'd' if o.shipped_at else ('n' if idx == 0 else '') }}"></span>
+  <span class="{{ 'd' if idx > 0 else 'n' }}"></span>
+  <span class="{{ 'd' if idx > 1 else ('n' if idx == 1 else '') }}"></span>
+  <span class="{{ 'd' if idx > 2 else ('n' if idx == 2 else '') }}"></span>
+</div>
+{%- endmacro %}
 
-<div class="grid" style="margin-bottom:14px">
-  <div class="card stat"><div class="v">{{ all_t.price|money }}</div><div class="l">Сумма всех договоров</div></div>
-  <div class="card stat"><div class="v ok">{{ all_t.paid|money }}</div><div class="l">Получено от клиентов</div></div>
-  <div class="card stat"><div class="v debt">{{ all_t.debt|money }}</div><div class="l">Долг клиентов</div></div>
-  <div class="card stat"><div class="v">{{ all_t.spent|money }}</div><div class="l">Все расходы</div></div>
-  <div class="card stat"><div class="v">{{ all_t.profit|money }}</div><div class="l">Договоры − расходы</div></div>
+<div class="grid2">
+  <div class="tile"><small>Договоры</small><b>{{ all_t.price|money }}</b></div>
+  <div class="tile"><small>Получено</small><b class="ok">{{ all_t.paid|money }}</b></div>
+  <div class="tile"><small>Долг клиентов</small><b class="bad">{{ all_t.debt|money }}</b></div>
+  <div class="tile"><small>Расходы</small><b>{{ all_t.spent|money }}</b></div>
 </div>
 
-<form class="row" method="get" style="margin-bottom:10px">
+<form method="get" style="margin-bottom:10px">
   <input type="hidden" name="status" value="{{ status }}">
-  <input name="q" value="{{ q }}" placeholder="Поиск: клиент, телефон, адрес" style="flex:1;min-width:200px">
-  <button class="btn sec">Найти</button>
+  <input name="q" value="{{ q }}" placeholder="🔍  Клиент, телефон, адрес">
 </form>
-<div class="row tabs" style="margin-bottom:14px">
-  {% for k, l in [('active','В работе'),('welding','Сварка'),('electric','Электромонтаж'),('ready','Готов к сдаче'),('closed','Сданы'),('debt','С долгом'),('all','Все')] %}
+<div class="tabs">
+  {% for k, l in [('active','В работе'),('welding','Сварка'),('electric','Электромонтаж'),('ready','К сдаче'),('closed','Сданы'),('debt','С долгом'),('all','Все')] %}
   <a href="/?status={{ k }}&q={{ q }}" class="{{ 'on' if status==k }}">{{ l }}</a>
   {% endfor %}
 </div>
 
-{% if objs %}
-<p class="mute">Найдено: {{ objs|length }} · {{ '%g'|format(t.kw) }} кВт · договоры {{ t.price|money }} · долг {{ t.debt|money }}</p>
-{% endif %}
+{% if objs %}<p class="mute" style="margin:0 2px 8px">{{ objs|length }} шт. · {{ '%g'|format(t.kw) }} кВт · долг {{ t.debt|money }}</p>{% endif %}
 {% for o in objs %}
-<a class="card obj" href="/objects/{{ o.id }}">
+<a class="obj" href="/objects/{{ o.id }}">
   <div class="row between">
-    <b>#{{ o.id }} {{ o.client_name }}</b>
-    <span class="badge {{ o.status }}">{{ o.status_label }}</span>
+    <span class="chip {{ o.status }}">{{ o.status_label }}</span>
+    <span class="mute">#{{ o.id }}</span>
   </div>
-  <div class="mute">📍 {{ o.address or '—' }} · 📞 {{ o.phone or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}</div>
-  <div class="money">
-    <div>Договор<b>{{ o.price|money }}</b></div>
-    <div>Оплачено<b class="ok">{{ o.paid|money }}</b></div>
-    <div>Долг<b class="{{ 'debt' if o.debt > 0 }}">{{ o.debt|money }}</b></div>
-    <div>Расходы<b>{{ o.spent|money }}</b></div>
+  <div class="t">{{ o.client_name }}</div>
+  <div class="mute">📍 {{ o.address or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}</div>
+  <div class="row between" style="margin-top:8px">
+    <span>{{ o.price|money }}</span>
+    {% if o.debt > 0 %}<span class="bad">долг {{ o.debt|money }}</span>{% else %}<span class="ok">оплачено ✓</span>{% endif %}
   </div>
+  {{ dots(o) }}
 </a>
 {% else %}
-<div class="card mute">Объектов нет.</div>
+<div class="empty">Объектов нет<br><a href="/objects/new" class="btn" style="margin-top:12px">➕ Новый объект</a></div>
 {% endfor %}
 {% endblock %}

@@ -2,75 +2,119 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/static/manifest.json">
-<meta name="theme-color" content="#111827">
+<meta name="theme-color" content="#0b1220">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="apple-touch-icon" href="/static/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>{% block title %}Солнечные объекты{% endblock %}</title>
+<title>{% block title %}Solar{% endblock %}</title>
 <style>
-:root{--bg:#f5f6f8;--card:#fff;--ink:#1d2433;--mute:#6b7385;--line:#e3e6ec;--acc:#f59e0b;--acc2:#b45309;--ok:#15803d;--bad:#b91c1c;--blue:#1d4ed8}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+:root{
+  --bg:#0b1220;--card:#151e30;--card2:#1b2740;--line:#223047;--ink:#e5e7eb;--mute:#8b98ad;
+  --acc:#f59e0b;--acc2:#ea580c;--ok:#4ade80;--okbg:#14532d;--bad:#f87171;--badbg:#3b1219;--blue:#60a5fa;
+  --r:16px;
+}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg)}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);
+  padding-bottom:calc(84px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
 a{color:var(--blue);text-decoration:none}
-header{background:#111827;color:#fff;padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
-header .logo{font-weight:700;color:var(--acc)}
-header a{color:#e5e7eb}
-header nav{display:flex;gap:14px;flex:1;flex-wrap:wrap}
-main{max-width:1100px;margin:0 auto;padding:16px}
-h1{font-size:22px;margin:4px 0 14px}
-h2{font-size:17px;margin:0 0 10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
-.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
-.stat .v{font-size:19px;font-weight:700}
-.stat .l{color:var(--mute);font-size:13px}
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;padding:12px 16px;
+  background:rgba(11,18,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .tt{flex:1;font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .ic{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;background:var(--card);color:var(--ink);font-size:18px}
+.logo{color:var(--acc);font-size:22px}
+main{max-width:760px;margin:0 auto;padding:14px}
+h2,.h{font-size:16px;font-weight:700;margin-bottom:10px}
+.tab{position:fixed;bottom:0;left:0;right:0;z-index:10;display:flex;justify-content:center;
+  background:#111827;border-top:1px solid var(--line);padding:6px 0 calc(8px + env(safe-area-inset-bottom))}
+.tab a{flex:1;max-width:160px;text-align:center;color:#64748b;font-size:21px;padding:4px 0}
+.tab a span{display:block;font-size:11px;margin-top:1px}
+.tab a.on{color:#fbbf24}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.hero{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#111;border-radius:20px;padding:16px;margin-bottom:12px}
+.hero h1{font-size:21px;line-height:1.25;margin:8px 0}
+.hero .meta{color:#1f2937;font-size:14px;display:flex;flex-direction:column;gap:3px}
+.hero .meta a{color:#111;font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#111827;color:#fbbf24}
+.chip.electric{color:var(--blue)}.chip.ready{color:var(--ok)}.chip.closed{color:var(--mute)}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-width:0}
+.tile small{display:block;color:var(--mute);font-size:12px}
+.tile b{font-size:17px;font-weight:700;white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mute{color:var(--mute);font-size:13px}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar div{height:100%;background:var(--ok);border-radius:9px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .between{justify-content:space-between}
-.mute{color:var(--mute);font-size:13px}
-.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
-.badge.welding{background:#fff7ed;color:var(--acc2)}
-.badge.electric{background:#eff6ff;color:var(--blue)}
-.badge.ready{background:#f0fdf4;color:var(--ok)}
-.badge.closed{background:#f3f4f6;color:#4b5563}
-.debt{color:var(--bad);font-weight:600}
-.ok{color:var(--ok);font-weight:600}
-input,select,textarea{font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff}
-label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
-.btn{display:inline-block;border:0;border-radius:8px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--acc);color:#111}
-.btn.sec{background:#e5e7eb;color:#111}
-.btn.red{background:#fee2e2;color:var(--bad)}
-.btn.green{background:#dcfce7;color:var(--ok)}
-.btn.sm{padding:5px 10px;font-size:13px}
-.tabs a{padding:6px 12px;border-radius:99px;background:#e5e7eb;color:#111;font-size:14px}
-.tabs a.on{background:#111827;color:#fff}
-.obj{display:block;color:inherit}
-.obj:hover{border-color:var(--acc)}
-.money{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;font-size:13px}
-.money b{display:block;font-size:14px}
-table{width:100%;border-collapse:collapse}
-td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
-th{color:var(--mute);font-weight:500;font-size:12px}
-details summary{cursor:pointer;color:var(--blue);font-size:13px}
+.st{display:flex;gap:12px;align-items:center;padding:8px 0}
+.st i{font-style:normal;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none;background:var(--line);color:var(--mute)}
+.st.done i{background:var(--okbg);color:var(--ok)}
+.st.now i{background:var(--acc);color:#111}
+.st b{display:block}.st small{color:var(--mute);font-size:12px}
+.li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.li:last-child{border-bottom:0}
+.li .grow{flex:1;min-width:0}
+.li .amt{font-weight:700;white-space:nowrap}
+label{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{font:inherit;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--acc)}
+input::placeholder,textarea::placeholder{color:#5b6b84}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--acc);color:#111}
+.btn.sec{background:var(--card2);color:var(--ink);border:1px solid var(--line)}
+.btn.red{background:var(--badbg);color:var(--bad)}
+.btn.green{background:var(--okbg);color:var(--ok)}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:10px}
+.btn.wide{width:100%}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.acts .full{grid-column:1/3}
 .form2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
-.flash{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 14px;border-radius:10px;margin-bottom:14px}
+details>summary{list-style:none;cursor:pointer}
+details>summary::-webkit-details-marker{display:none}
+details.add>summary{color:var(--acc);font-weight:700;padding:8px 0 2px}
+details.edit>summary{color:var(--blue);font-size:12px;margin-top:2px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:none;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute);font-size:14px}
+.tabs a.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+.obj{display:block;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
+.obj:active{border-color:var(--acc)}
+.obj .t{font-weight:700;font-size:16px;margin:6px 0 2px}
+.dots{display:flex;gap:5px;margin-top:10px}
+.dots span{flex:1;height:4px;border-radius:4px;background:var(--line)}
+.dots span.d{background:var(--ok)}.dots span.n{background:var(--acc)}
+.flash{background:var(--okbg);color:#bbf7d0;padding:12px 14px;border-radius:12px;margin-bottom:12px}
 form.inline{display:inline}
-@media(max-width:640px){.form2{grid-template-columns:1fr}.money{grid-template-columns:1fr 1fr}main{padding:10px}td,th{font-size:13px}}
+.empty{color:var(--mute);text-align:center;padding:24px 0}
+@media(max-width:560px){.form2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-{% if request.session.get('ok') %}
-<header>
-  <span class="logo">☀ Solar</span>
-  <nav><a href="/">Объекты</a><a href="/objects/new">+ Новый</a><a href="/?status=debt">Долги</a><a href="/teams">Бригады</a></nav>
-  <a href="/logout" class="mute">Выйти</a>
-</header>
+{% set authed = request.session.get('ok') %}
+{% if authed %}
+<div class="top">
+  {% block topleft %}<span class="logo">☀</span>{% endblock %}
+  <div class="tt">{% block toptitle %}Solar{% endblock %}</div>
+  {% block topright %}<a class="btn sec sm" href="/logout">Выйти</a>{% endblock %}
+</div>
 {% endif %}
 <main>
-{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+{% if flash %}<div class="flash">✓ {{ flash }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
+{% if authed %}
+{% set p = request.url.path %}
+{% set debt = request.query_params.get('status') == 'debt' %}
+<nav class="tab">
+  <a href="/" class="{{ 'on' if (p == '/' and not debt) or (p.startswith('/objects/') and p != '/objects/new') }}">🏠<span>Объекты</span></a>
+  <a href="/objects/new" class="{{ 'on' if p == '/objects/new' }}">➕<span>Новый</span></a>
+  <a href="/?status=debt" class="{{ 'on' if debt }}">💰<span>Долги</span></a>
+  <a href="/teams" class="{{ 'on' if p == '/teams' }}">👥<span>Бригады</span></a>
+</nav>
+{% endif %}
 <script>if("serviceWorker" in navigator && window.isSecureContext){navigator.serviceWorker.register("/sw.js")}</script>
 </body>
 </html>
