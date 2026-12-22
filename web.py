@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, FastAPI, Form, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 import bot as botmod
@@ -42,6 +43,7 @@ def back(url):
 
 def create_app(lifespan, get_bot):
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(GZipMiddleware, minimum_size=500)  # сжатие страниц — быстрее по мобильному интернету
     app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY") or secrets.token_hex(32),
                        max_age=60 * 60 * 24 * 30, https_only=os.getenv("HTTPS_ONLY") == "1")
     tpl = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -57,6 +59,13 @@ def create_app(lifespan, get_bot):
 
     static_dir = Path(__file__).parent / "static"
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    @app.middleware("http")
+    async def cache_static(request, call_next):  # значки и манифест кешируются в телефоне на неделю
+        resp = await call_next(request)
+        if request.url.path.startswith("/static/") and not request.url.path.endswith(".html"):
+            resp.headers["Cache-Control"] = "public, max-age=604800"
+        return resp
 
     @app.get("/sw.js")
     async def service_worker():

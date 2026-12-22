@@ -6,9 +6,10 @@ android {
         applicationId 'uz.solar.crm'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
         buildConfigField 'String', 'SERVER_URL', "\"${project.findProperty('SERVER_URL')}\""
+        buildConfigField 'String', 'FALLBACK_URL', "\"${project.findProperty('FALLBACK_URL')}\""
     }
     buildFeatures { buildConfig true }
     compileOptions {
