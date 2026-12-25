@@ -137,16 +137,26 @@ def action_label(lang, act):
 
 
 def available_actions(obj, roles, admin):
+    """Кнопка завершения есть у рабочего, пока ЕГО часть не отмечена (не зависит от ручной смены этапа)."""
     acts = []
-    if obj["status"] != "closed" and ("supply" in roles or admin):  # отгрузок может быть несколько
+    if obj["status"] == "closed":
+        return acts
+    if "supply" in roles or admin:  # отгрузок может быть несколько
         acts.append("ship")
-    if obj["status"] == "welding" and ("welding" in roles or admin):
+    if not obj["welding_done_at"] and ("welding" in roles or (admin and obj["status"] == "welding")):
         acts.append("weld")
-    if obj["status"] == "electric" and ("electric" in roles or admin):
+    if not obj["electric_done_at"] and ("electric" in roles or (admin and obj["status"] == "electric")):
         acts.append("elec")
     if obj["status"] == "ready" and admin:
         acts.append("close")
     return acts
+
+
+def blocked_reason(obj, act, lang):
+    """Кнопка видна, но нажимать ещё рано: электрик — только после сварки."""
+    if act == "elec" and not obj["welding_done_at"] and obj["status"] == "welding":
+        return t(lang, "weld_first")
+    return None
 
 
 async def apply_action(bot, act, oid, actor=None, lang="ru", qty=0, comment="", user_id=None):
@@ -170,18 +180,26 @@ async def apply_action(bot, act, oid, actor=None, lang="ru", qty=0, comment="", 
             await notify_admins(bot, build)
         return t(lang, "res_shipped", qty=qty)
     if act == "weld":
-        if o["status"] != "welding":
+        if o["welding_done_at"]:
             return t(lang, "res_weld_closed")
-        db.set_object(oid, status="electric", welding_done_at=now)
+        upd = {"welding_done_at": now}
+        if o["status"] == "welding":
+            upd["status"] = "electric"  # объект переходит к электромонтажу
+        db.set_object(oid, **upd)
         if bot:
             await send_each(bot, db.team_tg_ids(o["electric_team_id"]), lambda lg: (
                 t(lg, "n_weld_to_elec", obj=obj_title(o), phone=o["phone"] or "-", kw=kw_str(lg, o["kw"])), None))
             await notify_admins(bot, lambda lg: (t(lg, "n_weld_admin", actor=who(lg), obj=obj_title(o)), None))
         return t(lang, "res_weld_done")
     if act == "elec":
-        if o["status"] != "electric":
+        if o["electric_done_at"]:
             return t(lang, "res_not_elec")
-        db.set_object(oid, status="ready", electric_done_at=now)
+        if blocked_reason(o, "elec", lang):
+            return blocked_reason(o, "elec", lang)
+        upd = {"electric_done_at": now}
+        if o["status"] in ("welding", "electric"):
+            upd["status"] = "ready"  # объект готов к сдаче
+        db.set_object(oid, **upd)
         if bot:
             await notify_admins(bot, lambda lg: (
                 t(lg, "n_elec_admin", actor=who(lg), obj=obj_title(o), price=money(o["price"], lg),
@@ -508,6 +526,8 @@ async def my_objects(m: Message, state: FSMContext):
         else:
             spent = db.team_spent_on_object(o["id"], list(roles.values()))
             text += "\n" + t(lg, "team_spent", sum=money(spent, lg))
+        if not admin and (("welding" in roles and o["welding_done_at"]) or ("electric" in roles and o["electric_done_at"])):
+            text += "\n" + t(lg, "stage_done")
         rows = [[IB(text=action_label(lg, a), callback_data=f"do:{a}:{o['id']}")]
                 for a in available_actions(o, roles, admin)]
         await m.answer(text, reply_markup=kb(rows) if rows else None)
@@ -562,6 +582,9 @@ async def ship_nocomment(c: CallbackQuery, state: FSMContext, bot: Bot):
 async def action_ask(c: CallbackQuery):
     _, act, oid = c.data.split(":")
     lg = L(c.from_user.id)
+    o = db.get_object(int(oid))
+    if o and blocked_reason(o, act, lg):
+        return await c.answer(blocked_reason(o, act, lg), show_alert=True)
     await c.message.answer(t(lg, "confirm", act=action_label(lg, act), id=oid), reply_markup=kb([[
         IB(text=t(lg, "btn_confirm"), callback_data=f"ok:{act}:{oid}"),
         IB(text=t(lg, "btn_no"), callback_data="noop")]]))
@@ -576,6 +599,8 @@ async def action_do(c: CallbackQuery, bot: Bot):
     roles = db.user_roles_on_object(u["id"], o) if o else {}
     if not o or act == "ship" or act not in available_actions(o, roles, admin):
         return await c.answer(t(lg, "not_available"), show_alert=True)
+    if blocked_reason(o, act, lg):
+        return await c.answer(blocked_reason(o, act, lg), show_alert=True)
     result = await apply_action(bot, act, int(oid), actor=u["name"], lang=lg)
     await c.message.edit_text(f"✅ {result}")
     await c.answer()

@@ -166,9 +166,15 @@ def create_app(lifespan, get_bot):
     async def edit_object(request: Request, oid: int):
         form = await request.form()
         data = obj_data(form)
-        if form.get("status") in db.STATUSES:
-            data["status"] = form.get("status")
+        new_status = form.get("status")
+        if new_status in db.STATUSES:
+            data["status"] = new_status
         db.update_object(oid, data)
+        reset = {"welding": dict(welding_done_at=None, electric_done_at=None, closed_at=None),
+                 "electric": dict(electric_done_at=None, closed_at=None),
+                 "ready": dict(closed_at=None)}.get(new_status)
+        if reset:  # этап вернули назад — снова показываем кнопки завершения нужным рабочим
+            db.set_object(oid, **reset)
         flash(request, "Сохранено")
         return back(f"/objects/{oid}")
 

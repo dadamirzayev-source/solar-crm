@@ -115,6 +115,9 @@ def create_router(get_bot):
         roles = db.user_roles_on_object(ctx["u"]["id"], o)
         if act not in botmod.available_actions(o, roles, ctx["admin"]):
             raise HTTPException(409, "not available")
+        reason = botmod.blocked_reason(o, act, ctx["lang"])
+        if reason:
+            raise HTTPException(409, reason)
         qty = 0
         if act == "ship":
             try:

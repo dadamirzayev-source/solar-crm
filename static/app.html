@@ -123,7 +123,11 @@ const $ = id => document.getElementById(id);
 async function api(path, opt = {}) {
   const r = await fetch(path, {method: opt.method || 'GET', headers: {'X-Init-Data': INIT, 'Content-Type': 'application/json'},
                                body: opt.body ? JSON.stringify(opt.body) : undefined});
-  if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; }
+  if (!r.ok) {
+    const e = new Error(r.status); e.status = r.status;
+    try { const j = await r.json(); if (j.detail && j.detail.length > 20) e.msg = j.detail; } catch (_) {}
+    throw e;
+  }
   return r.json();
 }
 function toast(msg, err) {
@@ -199,7 +203,7 @@ function vObject() {
 async function doAct(id, act) {
   if (!await confirmBox(T().act[act] + '?')) return;
   try { const r = await api(`/api/app/objects/${id}/action`, {method: 'POST', body: {act}});
-        toast(r.message); await loadObjs(); render(); } catch (e) { toast(T().err, true); }
+        toast(r.message); await loadObjs(); render(); } catch (e) { toast(e.msg || T().err, true); }
 }
 async function doShip(id) {
   const qty = parseInt(($('shipQty').value || '').replace(/\s/g, ''));
