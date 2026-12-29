@@ -28,6 +28,7 @@
 {% if o.note %}<div class="card">📝 {{ o.note }}</div>{% endif %}
 
 {% if acts %}
+<div class="mute" style="margin:0 2px 6px">Следующий шаг — нажмите, когда работа выполнена:</div>
 <div class="acts">
   {% for a, label in acts %}
   <form method="post" action="/objects/{{ o.id }}/action" class="full" onsubmit="return confirm('{{ label }}?')">
