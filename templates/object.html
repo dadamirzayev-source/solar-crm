@@ -11,7 +11,7 @@
   <span class="chip {{ o.status }}">{{ o.status_label }}</span>
   <h1>{{ o.client_name }}</h1>
   <div class="meta">
-    <span>📍 {{ o.address or '—' }}</span>
+    {% if o.address %}<span>📍 {{ o.address }}</span>{% endif %}
     <span>📞 {% if o.phone %}<a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% else %}—{% endif %}</span>
     <span><b>{{ '%g'|format(o.kw or 0) }} кВт</b> · создан {{ o.created_at[:10] }}</span>
     {% if o.lat is not none %}<span>🗺 <a href="https://maps.google.com/?q={{ o.lat }},{{ o.lon }}" target="_blank">Google Maps</a> ·

@@ -94,7 +94,8 @@ def can_see_object(u, tg_id, obj):
 
 
 def obj_title(o):
-    return f"#{o['id']} {o['client_name'] or ''} — {o['address'] or ''}"
+    addr = f" — {o['address']}" if o.get("address") else ""
+    return f"#{o['id']} {o['client_name'] or ''}{addr}"
 
 
 MENU_TEXTS = set().union(*(all_variants(k) for k in

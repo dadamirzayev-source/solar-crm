@@ -37,7 +37,7 @@
     <span class="mute">#{{ o.id }}</span>
   </div>
   <div class="t">{{ o.client_name }}</div>
-  <div class="mute">📍 {{ o.address or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}{% if o.lat is not none %} · 📍{% endif %}</div>
+  <div class="mute">{% if o.address %}📍 {{ o.address }} · {% endif %}⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}{% if o.lat is not none %} · 📍{% endif %}</div>
   <div class="row between" style="margin-top:8px">
     <span>{{ o.price|cm(o.currency) }}</span>
     {% if o.debt > 0 %}<span class="bad">долг {{ o.debt|cm(o.currency) }}</span>{% else %}<span class="ok">оплачено ✓</span>{% endif %}

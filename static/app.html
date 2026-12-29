@@ -166,7 +166,7 @@ function vObjects() {
   return S.objs.map(o => `<div class="card obj" onclick="openObj(${o.id})">
     <div class="row between"><span class="chip ${o.status}">${esc(T().st[o.status])}</span><span class="mute">#${o.id}</span></div>
     <div class="t">${esc(o.client_name)}</div>
-    <div class="mute">📍 ${esc(o.address || '—')} · ⚡ ${kw(o.kw)}${o.shipped_qty ? ' · 🚚 ' + o.shipped_qty + ' ' + T().pcs : ''}${o.lat != null ? ' · 🗺' : ''}</div>
+    <div class="mute">${o.address ? '📍 ' + esc(o.address) + ' · ' : ''}⚡ ${kw(o.kw)}${o.shipped_qty ? ' · 🚚 ' + o.shipped_qty + ' ' + T().pcs : ''}${o.lat != null ? ' · 🗺' : ''}</div>
     ${S.me.admin ? `<div class="row between" style="margin-top:6px"><span>${cm(o.price, o.currency)}</span>${o.debt > 0 ? `<span class="bad">${T().debt} ${cm(o.debt, o.currency)}</span>` : ''}</div>`
                  : (o.team_spent ? `<div class="mute" style="margin-top:6px">${T().teamSpent}: <b style="color:var(--ink)">${money(o.team_spent)}</b></div>` : '')}
     ${dots(o)}</div>`).join('');
@@ -186,7 +186,7 @@ function vObject() {
     : `<button class="btn" onclick="${a === 'ship' ? `S.shipFor=${o.id};render();setTimeout(()=>$('shipQty').focus(),50)` : `doAct(${o.id},'${a}')`}">${esc(T().act[a])}</button>`).join('');
   return `<div class="hero"><span class="chip ${o.status}">${esc(T().st[o.status])}</span>
       <h1>${esc(o.client_name)}</h1>
-      <div class="meta"><span>📍 ${esc(o.address || '—')}</span>
+      <div class="meta">${o.address ? `<span>📍 ${esc(o.address)}</span>` : ''}
       <span>📞 ${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : '—'}</span><span><b>${kw(o.kw)}</b> · #${o.id}</span></div></div>
     ${S.me.admin ? `<div class="card"><div class="row between"><span class="mute">${T().contract}</span><b>${cm(o.price, o.currency)}</b></div>
        <div class="row between"><span class="mute">${T().paid}</span><b class="ok">${cm(o.paid, o.currency)}</b></div>

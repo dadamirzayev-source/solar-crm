@@ -130,10 +130,10 @@ def create_app(lifespan, get_bot):
     def obj_data(form):
         price, cur = rates.parse_money(form.get("price"))
         lat, lon = parse_latlon(form.get("location", ""))
-        return {
+        extra = {"address": form.get("address", "").strip()} if "address" in form else {}  # поле убрано из формы
+        return {**extra,
             "client_name": form.get("client_name", "").strip(),
             "phone": form.get("phone", "").strip(),
-            "address": form.get("address", "").strip(),
             "kw": num(form.get("kw")),
             "price": price,
             "currency": cur,
