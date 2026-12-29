@@ -291,6 +291,10 @@ const loadExps = async () => { S.exps = await api('/api/app/expenses'); };
   if (!INIT) { $('root').innerHTML = `<div class="center"><div><div style="font-size:48px">☀</div><p class="mute">${T().openFromTg}</p></div></div>`; return; }
   try {
     S.me = await api('/api/app/me'); S.lang = S.me.lang || guess;
+    if (S.me.admin) {  // руководитель: сразу полная панель управления (без пароля)
+      await api('/api/app/admin-login', {method: 'POST'});
+      location.replace('/'); return;
+    }
     await Promise.all([loadObjs(), loadExps()]); setView('objects');
   } catch (e) {
     $('root').innerHTML = `<div class="center"><div><div style="font-size:48px">🔒</div><h3>${T().noAccess}</h3><p class="mute" style="margin-top:8px">${T().noAccessTxt}</p></div></div>`;

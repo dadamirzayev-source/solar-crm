@@ -98,7 +98,7 @@ form.inline{display:inline}
 <div class="top">
   {% block topleft %}<span class="logo">☀</span>{% endblock %}
   <div class="tt">{% block toptitle %}Solar{% endblock %}</div>
-  {% block topright %}<a class="btn sec sm" href="/logout">Выйти</a>{% endblock %}
+  {% block topright %}{% if not request.session.get('tg') %}<a class="btn sec sm" href="/logout">Выйти</a>{% endif %}{% endblock %}
 </div>
 {% endif %}
 <main>
@@ -114,6 +114,22 @@ form.inline{display:inline}
   <a href="/?status=debt" class="{{ 'on' if debt }}">💰<span>Долги</span></a>
   <a href="/teams" class="{{ 'on' if p == '/teams' }}">👥<span>Бригады</span></a>
 </nav>
+{% endif %}
+{% if request.session.get('tg') %}
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+(function(){ const TG = window.Telegram && Telegram.WebApp; if (!TG || !TG.initData) return;
+  TG.ready(); TG.expand(); try { TG.setHeaderColor('#0b1220'); TG.setBackgroundColor('#0b1220'); } catch(e) {}
+  if (location.pathname !== '/' || location.search) { TG.BackButton.show(); TG.BackButton.onClick(() => history.length > 1 ? history.back() : location.href = '/'); }
+  else TG.BackButton.hide();
+  // подтверждения (удалить и т.п.) — нативным окном Telegram
+  document.querySelectorAll('form[onsubmit*="confirm("]').forEach(f => {
+    const q = (f.getAttribute('onsubmit').match(/confirm\('([^']*)'\)/) || [])[1] || 'Подтвердить?';
+    f.removeAttribute('onsubmit');
+    f.addEventListener('submit', e => { if (f._ok) return; e.preventDefault(); TG.showConfirm(q, ok => { if (ok) { f._ok = true; f.requestSubmit ? f.requestSubmit() : f.submit(); } }); });
+  });
+})();
+</script>
 {% endif %}
 <script>if("serviceWorker" in navigator && window.isSecureContext){navigator.serviceWorker.register("/sw.js")}</script>
 </body>

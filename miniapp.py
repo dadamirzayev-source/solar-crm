@@ -93,6 +93,15 @@ def create_router(get_bot):
                 "teams": [{"name": t["name"], "kind": t["kind"]} for t in db.user_teams(ctx["u"]["id"])],
                 "categories": db.CATEGORIES}
 
+    @r.post("/api/app/admin-login")
+    async def admin_login(request: Request, ctx=Depends(who)):
+        """Руководитель в Telegram входит в полную панель без пароля: подпись Telegram + его ID в ADMIN_IDS."""
+        if not ctx["admin"]:
+            raise HTTPException(403, "admin only")
+        request.session["ok"] = True
+        request.session["tg"] = True  # вход через Telegram
+        return {"ok": True}
+
     @r.post("/api/app/lang")
     async def set_lang(request: Request, ctx=Depends(who)):
         lang = (await request.json()).get("lang")
