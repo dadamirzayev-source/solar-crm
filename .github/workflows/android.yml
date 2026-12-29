@@ -21,7 +21,7 @@ jobs:
         working-directory: android
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon -PversionCode=${{ github.run_number }}
       - run: cp android/app/build/outputs/apk/debug/app-debug.apk SolarCRM.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2

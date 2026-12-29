@@ -18,6 +18,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import android.widget.Toast;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /** Приложение-оболочка: открывает веб-панель Solar CRM. v1.1: HTTPS, полоска загрузки, запасной адрес. */
 public class MainActivity extends Activity {
@@ -26,6 +41,9 @@ public class MainActivity extends Activity {
     private String home = BuildConfig.SERVER_URL;
     private boolean triedFallback = false;
     private GeolocationPermissions.Callback geoCallback;
+    private static final String RELEASES_API = "https://api.github.com/repos/dadamirzayev-source/solar-crm/releases/latest";
+    private static final String APK_URL = "https://github.com/dadamirzayev-source/solar-crm/releases/latest/download/SolarCRM.apk";
+    private long downloadId = -1;
     private String geoOrigin;
 
     private String offlinePage() {
@@ -117,8 +135,92 @@ public class MainActivity extends Activity {
             }
         });
 
+        web.addJavascriptInterface(new Bridge(), "SolarApp");   // кнопка «Проверить обновления» в панели
+
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(home);
+
+        // автоматическая проверка не чаще раза в 6 часов
+        long last = getPreferences(MODE_PRIVATE).getLong("lastCheck", 0);
+        if (System.currentTimeMillis() - last > 6 * 3600 * 1000L) checkUpdate(false);
+    }
+
+    /** Методы, доступные из панели (JavaScript). */
+    private class Bridge {
+        @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+        @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> MainActivity.this.checkUpdate(true)); }
+    }
+
+    /** Смотрим последнюю версию на GitHub; номер версии = номер в теге apk-N. */
+    private void checkUpdate(boolean manual) {
+        new Thread(() -> {
+            int latest = -1;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("Accept", "application/vnd.github+json");
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                String tag = new JSONObject(sb.toString()).getString("tag_name");   // например apk-12
+                latest = Integer.parseInt(tag.replaceAll("\\D", ""));
+                getPreferences(MODE_PRIVATE).edit().putLong("lastCheck", System.currentTimeMillis()).apply();
+            } catch (Exception ignored) { }
+            final int lv = latest;
+            runOnUiThread(() -> {
+                if (lv > BuildConfig.VERSION_CODE) {
+                    new AlertDialog.Builder(this)
+                        .setTitle("☀ Доступно обновление")
+                        .setMessage("Новая версия 1." + lv + " (у вас " + BuildConfig.VERSION_NAME + ").\nДанные и вход сохранятся.")
+                        .setPositiveButton("Обновить", (d, w) -> startDownload())
+                        .setNegativeButton("Позже", null)
+                        .show();
+                } else if (manual) {
+                    Toast.makeText(this, lv < 0 ? "Не удалось проверить. Проверьте интернет."
+                            : "У вас последняя версия " + BuildConfig.VERSION_NAME, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private void startDownload() {
+        // Android требует один раз разрешить установку из этого приложения
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Разрешите «Установку неизвестных приложений» для Solar и нажмите «Обновить» ещё раз",
+                    Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(APK_URL))
+            .setTitle("Solar — обновление")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "SolarCRM-" + System.currentTimeMillis() + ".apk");
+        downloadId = dm.enqueue(req);
+        Toast.makeText(this, "Скачиваю обновление…", Toast.LENGTH_SHORT).show();
+        BroadcastReceiver done = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != downloadId) return;
+                try { unregisterReceiver(this); } catch (Exception ignored) { }
+                Uri apk = dm.getUriForDownloadedFile(downloadId);
+                if (apk == null) {
+                    Toast.makeText(ctx, "Не удалось скачать обновление", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent install = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(apk, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(install);
+            }
+        };
+        IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(done, f, Context.RECEIVER_EXPORTED);
+        else registerReceiver(done, f);
     }
 
     @Override

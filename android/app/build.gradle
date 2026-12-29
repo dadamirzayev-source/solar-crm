@@ -6,10 +6,24 @@ android {
         applicationId 'uz.solar.crm'
         minSdk 24
         targetSdk 34
-        versionCode 3
-        versionName '1.2'
+        // номер версии ставит GitHub при каждой сборке (по нему приложение понимает, что есть обновление)
+        versionCode((project.findProperty('versionCode') ?: '3').toInteger())
+        versionName "1.${project.findProperty('versionCode') ?: '3'}"
         buildConfigField 'String', 'SERVER_URL', "\"${project.findProperty('SERVER_URL')}\""
         buildConfigField 'String', 'FALLBACK_URL', "\"${project.findProperty('FALLBACK_URL')}\""
+    }
+    // Постоянный ключ подписи: без него Android не принимает новую версию как обновление
+    signingConfigs {
+        solar {
+            storeFile rootProject.file('solar.keystore')
+            storePassword '2fcab503f746ef2cd4649dd8'
+            keyAlias 'solar'
+            keyPassword '2fcab503f746ef2cd4649dd8'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.solar }
+        release { signingConfig signingConfigs.solar }
     }
     buildFeatures { buildConfig true }
     compileOptions {
