@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import bot as botmod
 import db
 import miniapp
+import rates
 
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 
@@ -48,6 +49,8 @@ def create_app(lifespan, get_bot):
                        max_age=60 * 60 * 24 * 30, https_only=os.getenv("HTTPS_ONLY") == "1")
     tpl = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
     tpl.env.filters["money"] = botmod.money
+    tpl.env.filters["cm"] = lambda v, cur="UZS": botmod.cmoney(v, cur)  # сумма в валюте: $ или сум
+    tpl.env.globals["rate"] = rates.info
     tpl.env.globals.update(STATUSES=db.STATUSES, KINDS=db.KINDS, CATEGORIES=db.CATEGORIES)
 
     def render(request, name, **ctx):
@@ -111,13 +114,31 @@ def create_app(lifespan, get_bot):
     def teams_by_kind():
         return {k: db.list_teams(kind=k) for k in db.KINDS}
 
+    def parse_latlon(text):
+        """«41.311, 69.279» или ссылка Google/Yandex-карт → (lat, lon)."""
+        import re
+        nums = re.findall(r"-?\d{1,3}\.\d{3,}", text or "")
+        if len(nums) < 2:
+            return None, None
+        a, b = float(nums[0]), float(nums[1])
+        if "yandex" in (text or "") and ("pt=" in text or "ll=" in text):
+            a, b = b, a  # у Яндекса порядок: долгота, широта
+        if -90 <= a <= 90 and -180 <= b <= 180:
+            return round(a, 6), round(b, 6)
+        return None, None
+
     def obj_data(form):
+        price, cur = rates.parse_money(form.get("price"))
+        lat, lon = parse_latlon(form.get("location", ""))
         return {
             "client_name": form.get("client_name", "").strip(),
             "phone": form.get("phone", "").strip(),
             "address": form.get("address", "").strip(),
             "kw": num(form.get("kw")),
-            "price": num(form.get("price")),
+            "price": price,
+            "currency": cur,
+            "lat": lat,
+            "lon": lon,
             "note": form.get("note", "").strip(),
             "welding_team_id": int_or_none(form.get("welding_team_id")),
             "electric_team_id": int_or_none(form.get("electric_team_id")),
@@ -132,9 +153,9 @@ def create_app(lifespan, get_bot):
     async def create_object(request: Request):
         form = await request.form()
         oid = db.create_object(obj_data(form))
-        prepay = num(form.get("prepay"))
+        prepay, pcur = rates.parse_money(form.get("prepay"))
         if prepay > 0:
-            db.add_payment(oid, prepay, "Предоплата")
+            db.add_payment(oid, prepay, "Предоплата", currency=pcur)
         o = db.get_object(oid)
         b = get_bot()
         if b:  # сообщаем назначенным бригадам о новом объекте (каждому на его языке)
@@ -208,10 +229,10 @@ def create_app(lifespan, get_bot):
     @r.post("/objects/{oid}/payments")
     async def add_payment(request: Request, oid: int, amount: str = Form(...), note: str = Form(""),
                           paid_at: str = Form("")):
-        a = num(amount)
+        a, cur = rates.parse_money(amount)
         if a:
-            db.add_payment(oid, a, note.strip(), paid_at.replace("T", " ") or None)
-            flash(request, f"Оплата {botmod.money(a)} добавлена")
+            db.add_payment(oid, a, note.strip(), paid_at.replace("T", " ") or None, currency=cur)
+            flash(request, f"Оплата {botmod.cmoney(a, cur)} добавлена")
         return back(f"/objects/{oid}#payments")
 
     @r.post("/payments/{pid}/delete")

@@ -17,6 +17,7 @@
   <div class="tile"><small>Долг клиентов</small><b class="bad">{{ all_t.debt|money }}</b></div>
   <div class="tile"><small>Расходы</small><b>{{ all_t.spent|money }}</b></div>
 </div>
+<p class="mute" style="margin:-4px 2px 10px">Итоги в сумах · доллары по курсу ЦБ {{ '{:,.0f}'.format(rate().v).replace(',', ' ') }}</p>
 
 <form method="get" style="margin-bottom:10px">
   <input type="hidden" name="status" value="{{ status }}">
@@ -36,10 +37,10 @@
     <span class="mute">#{{ o.id }}</span>
   </div>
   <div class="t">{{ o.client_name }}</div>
-  <div class="mute">📍 {{ o.address or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}</div>
+  <div class="mute">📍 {{ o.address or '—' }} · ⚡ {{ '%g'|format(o.kw or 0) }} кВт{% if o.shipped_qty %} · 🚚 {{ o.shipped_qty }} шт.{% endif %}{% if o.lat is not none %} · 📍{% endif %}</div>
   <div class="row between" style="margin-top:8px">
-    <span>{{ o.price|money }}</span>
-    {% if o.debt > 0 %}<span class="bad">долг {{ o.debt|money }}</span>{% else %}<span class="ok">оплачено ✓</span>{% endif %}
+    <span>{{ o.price|cm(o.currency) }}</span>
+    {% if o.debt > 0 %}<span class="bad">долг {{ o.debt|cm(o.currency) }}</span>{% else %}<span class="ok">оплачено ✓</span>{% endif %}
   </div>
   {{ dots(o) }}
 </a>

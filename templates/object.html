@@ -5,6 +5,7 @@
 {% block content %}
 {% set idx = ['welding','electric','ready','closed'].index(o.status) %}
 {% set pct = ((o.paid / o.price * 100) if o.price else 0)|round|int %}
+{% set C = o.currency %}
 
 <div class="hero">
   <span class="chip {{ o.status }}">{{ o.status_label }}</span>
@@ -13,17 +14,20 @@
     <span>📍 {{ o.address or '—' }}</span>
     <span>📞 {% if o.phone %}<a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% else %}—{% endif %}</span>
     <span><b>{{ '%g'|format(o.kw or 0) }} кВт</b> · создан {{ o.created_at[:10] }}</span>
+    {% if o.lat is not none %}<span>🗺 <a href="https://maps.google.com/?q={{ o.lat }},{{ o.lon }}" target="_blank">Google Maps</a> ·
+      <a href="https://yandex.uz/maps/?pt={{ o.lon }},{{ o.lat }}&z=17&l=map" target="_blank">Yandex</a></span>{% endif %}
   </div>
 </div>
 
 <div class="grid2" style="margin-bottom:10px">
-  <div class="tile"><small>Договор</small><b>{{ o.price|money }}</b></div>
-  <div class="tile"><small>Оплачено</small><b class="ok">{{ o.paid|money }}</b></div>
-  <div class="tile"><small>Долг клиента</small><b class="{{ 'bad' if o.debt > 0 }}">{{ o.debt|money }}</b></div>
+  <div class="tile"><small>Договор{% if C == 'USD' %} ($){% endif %}</small><b>{{ o.price|cm(C) }}</b></div>
+  <div class="tile"><small>Оплачено</small><b class="ok">{{ o.paid|cm(C) }}</b></div>
+  <div class="tile"><small>Долг клиента</small><b class="{{ 'bad' if o.debt > 0 }}">{{ o.debt|cm(C) }}</b></div>
   <div class="tile"><small>Расходы</small><b>{{ o.spent|money }}</b></div>
 </div>
 <div class="bar"><div style="width:{{ [pct, 100]|min }}%"></div></div>
-<div class="row between mute" style="margin:6px 2px 12px"><span>Оплачено {{ pct }}%</span><span>Договор − расходы: <b style="color:var(--ink)">{{ o.profit|money }}</b></span></div>
+<div class="row between mute" style="margin:6px 2px 12px"><span>Оплачено {{ pct }}%</span><span>Договор − расходы: <b style="color:var(--ink)">{{ o.profit|cm(C) }}</b></span></div>
+{% if C == 'USD' %}<div class="mute" style="margin:-6px 2px 12px">Курс ЦБ: 1 $ = {{ '{:,.0f}'.format(rate().v).replace(',', ' ') }} сум · расходы в сумах пересчитаны в $</div>{% endif %}
 
 {% if o.note %}<div class="card">📝 {{ o.note }}</div>{% endif %}
 
@@ -73,17 +77,17 @@
 </div>
 
 <div class="card" id="payments">
-  <div class="row between"><div class="h" style="margin:0">💵 Оплаты клиента</div><b class="ok">{{ o.paid|money }}</b></div>
+  <div class="row between"><div class="h" style="margin:0">💵 Оплаты клиента</div><b class="ok">{{ o.paid|cm(C) }}</b></div>
   {% for p in payments %}
   <div class="li">
-    <div class="grow"><span class="amt ok">{{ p.amount|money }}</span><div class="mute">{{ p.paid_at }}{% if p.note %} · {{ p.note }}{% endif %}</div></div>
+    <div class="grow"><span class="amt ok">{{ p.amount|cm(p.currency) }}</span>{% if p.currency != C %} <span class="mute">(курс {{ '%.0f'|format(p.rate) }})</span>{% endif %}<div class="mute">{{ p.paid_at }}{% if p.note %} · {{ p.note }}{% endif %}</div></div>
     <form method="post" action="/payments/{{ p.id }}/delete" onsubmit="return confirm('Удалить оплату?')"><button class="btn red sm">✕</button></form>
   </div>
   {% else %}<div class="mute" style="padding:8px 0">Оплат пока нет</div>{% endfor %}
   <details class="add"><summary>＋ Добавить оплату</summary>
     <form method="post" action="/objects/{{ o.id }}/payments">
       <div class="form2">
-        <div><label>Сумма</label><input name="amount" inputmode="decimal" required></div>
+        <div><label>Сумма (до 50 000 — $, от 50 000 — сум)</label><input name="amount" inputmode="decimal" required placeholder="{{ '1000' if C == 'USD' else '5 000 000' }}"></div>
         <div><label>Дата</label><input name="paid_at" type="datetime-local"></div>
       </div>
       <label>Примечание</label><input name="note" placeholder="Предоплата, 2-й платёж…">

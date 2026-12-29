@@ -117,6 +117,8 @@ let S = {me:null, objs:[], exps:[], view:'objects', obj:null, form:{}, editing:n
 const T = () => I[S.lang] || I.ru;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = v => Math.round(+v || 0).toLocaleString('ru-RU').replace(/\u00a0|\u202f|,/g, ' ') + ' ' + T().cur;
+const cm = (v, cur) => cur === 'USD' ? '$' + Math.round(+v || 0).toLocaleString('ru-RU').replace(/\u00a0|\u202f|,/g, ' ') : money(v);
+const openMap = url => TG && TG.openLink ? TG.openLink(url) : window.open(url, '_blank');
 const kw = v => (+v || 0) + ' ' + T().kw;
 const $ = id => document.getElementById(id);
 
@@ -164,8 +166,8 @@ function vObjects() {
   return S.objs.map(o => `<div class="card obj" onclick="openObj(${o.id})">
     <div class="row between"><span class="chip ${o.status}">${esc(T().st[o.status])}</span><span class="mute">#${o.id}</span></div>
     <div class="t">${esc(o.client_name)}</div>
-    <div class="mute">📍 ${esc(o.address || '—')} · ⚡ ${kw(o.kw)}${o.shipped_qty ? ' · 🚚 ' + o.shipped_qty + ' ' + T().pcs : ''}</div>
-    ${S.me.admin ? `<div class="row between" style="margin-top:6px"><span>${money(o.price)}</span>${o.debt > 0 ? `<span class="bad">${T().debt} ${money(o.debt)}</span>` : ''}</div>`
+    <div class="mute">📍 ${esc(o.address || '—')} · ⚡ ${kw(o.kw)}${o.shipped_qty ? ' · 🚚 ' + o.shipped_qty + ' ' + T().pcs : ''}${o.lat != null ? ' · 🗺' : ''}</div>
+    ${S.me.admin ? `<div class="row between" style="margin-top:6px"><span>${cm(o.price, o.currency)}</span>${o.debt > 0 ? `<span class="bad">${T().debt} ${cm(o.debt, o.currency)}</span>` : ''}</div>`
                  : (o.team_spent ? `<div class="mute" style="margin-top:6px">${T().teamSpent}: <b style="color:var(--ink)">${money(o.team_spent)}</b></div>` : '')}
     ${dots(o)}</div>`).join('');
 }
@@ -186,11 +188,13 @@ function vObject() {
       <h1>${esc(o.client_name)}</h1>
       <div class="meta"><span>📍 ${esc(o.address || '—')}</span>
       <span>📞 ${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : '—'}</span><span><b>${kw(o.kw)}</b> · #${o.id}</span></div></div>
-    ${S.me.admin ? `<div class="card"><div class="row between"><span class="mute">${T().contract}</span><b>${money(o.price)}</b></div>
-       <div class="row between"><span class="mute">${T().paid}</span><b class="ok">${money(o.paid)}</b></div>
-       <div class="row between"><span class="mute">${T().debt}</span><b class="${o.debt > 0 ? 'bad' : ''}">${money(o.debt)}</b></div>
+    ${S.me.admin ? `<div class="card"><div class="row between"><span class="mute">${T().contract}</span><b>${cm(o.price, o.currency)}</b></div>
+       <div class="row between"><span class="mute">${T().paid}</span><b class="ok">${cm(o.paid, o.currency)}</b></div>
+       <div class="row between"><span class="mute">${T().debt}</span><b class="${o.debt > 0 ? 'bad' : ''}">${cm(o.debt, o.currency)}</b></div>
        <div class="row between"><span class="mute">${T().spentAll}</span><b>${money(o.spent)}</b></div></div>`
      : `<div class="card row between"><span class="mute">${T().teamSpent}</span><b>${money(o.team_spent)}</b></div>`}
+    ${o.lat != null ? `<div class="row" style="gap:10px;margin-bottom:10px"><button class="btn sec" style="flex:1;margin:0" onclick="openMap('https://maps.google.com/?q=${o.lat},${o.lon}')">📍 Google Maps</button>
+       <button class="btn sec" style="flex:1;margin:0" onclick="openMap('https://yandex.uz/maps/?pt=${o.lon},${o.lat}&z=17&l=map')">📍 Yandex</button></div>` : ''}
     ${o.note ? `<div class="card">📝 ${esc(o.note)}</div>` : ''}
     ${acts}
     <button class="btn sec" onclick="setView('add',{editing:null,form:{object_id:${o.id}}})">➕ ${T().addExp}</button>

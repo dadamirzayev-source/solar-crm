@@ -8,6 +8,9 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -22,6 +25,8 @@ public class MainActivity extends Activity {
     private ProgressBar bar;
     private String home = BuildConfig.SERVER_URL;
     private boolean triedFallback = false;
+    private GeolocationPermissions.Callback geoCallback;
+    private String geoOrigin;
 
     private String offlinePage() {
         return "<html><body style='background:#0b1220;font-family:sans-serif;text-align:center;padding:80px 20px;color:#e5e7eb'>"
@@ -61,9 +66,23 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setGeolocationEnabled(true);
         CookieManager.getInstance().setAcceptCookie(true);
 
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                // кнопка «Я на объекте» в панели — спрашиваем разрешение Android один раз
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false);
+                } else {
+                    geoCallback = callback;
+                    geoOrigin = origin;
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+                }
+            }
+
             @Override
             public void onProgressChanged(WebView view, int p) {
                 bar.setProgress(p);
@@ -100,6 +119,16 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(home);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (geoCallback != null) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            geoCallback.invoke(geoOrigin, ok, false);
+            geoCallback = null;
+        }
     }
 
     @Override

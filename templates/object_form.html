@@ -1,7 +1,61 @@
 {% extends "base.html" %}
-{% block topleft %}<a class="ic" href="{{ '/objects/%d'|format(o.id) if o else '/' }}">‹</a>{% endblock %}
-{% block toptitle %}{{ 'Изменить объект #%d'|format(o.id) if o else 'Новый объект' }}{% endblock %}
-{% block topright %}{% endblock %}
+{% block topleft %}<a class="ic" href="{{ '/objects/%d'|format(o.id) if o else '/' }}">‹</a><script>
+function curHint(el, id) {
+  const s = el.value.toLowerCase(), v = parseFloat(s.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
+  let usd = /\$|usd|долл/.test(s) ? true : (/сум|сўм|so'?m|sum/.test(s) ? false : (v > 0 && v < 50000));
+  document.getElementById(id).innerHTML = v ? (usd ? '💵 Будет сохранено в <b>долларах</b>' : '🇺🇿 Будет сохранено в <b>сумах</b>') : '';
+}
+function myLoc(btn) {
+  const msg = document.getElementById('locMsg');
+  if (!navigator.geolocation) { msg.textContent = 'Телефон не даёт доступ к геолокации'; return; }
+  btn.disabled = true; msg.textContent = 'Определяю местоположение…';
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById('loc').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+    msg.textContent = '✅ Точка взята (точность ~' + Math.round(p.coords.accuracy) + ' м). Не забудьте сохранить.'; btn.disabled = false;
+  }, e => { msg.textContent = 'Не удалось: ' + (e.code === 1 ? 'нет разрешения на геолокацию' : e.message); btn.disabled = false; },
+  {enableHighAccuracy: true, timeout: 15000});
+}
+document.querySelectorAll('#price,#prepay').forEach(el => el.value && curHint(el, el.id + 'Hint'));
+</script>
+{% endblock %}
+{% block toptitle %}{{ 'Изменить объект #%d'|format(o.id) if o else 'Новый объект' }}<script>
+function curHint(el, id) {
+  const s = el.value.toLowerCase(), v = parseFloat(s.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
+  let usd = /\$|usd|долл/.test(s) ? true : (/сум|сўм|so'?m|sum/.test(s) ? false : (v > 0 && v < 50000));
+  document.getElementById(id).innerHTML = v ? (usd ? '💵 Будет сохранено в <b>долларах</b>' : '🇺🇿 Будет сохранено в <b>сумах</b>') : '';
+}
+function myLoc(btn) {
+  const msg = document.getElementById('locMsg');
+  if (!navigator.geolocation) { msg.textContent = 'Телефон не даёт доступ к геолокации'; return; }
+  btn.disabled = true; msg.textContent = 'Определяю местоположение…';
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById('loc').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+    msg.textContent = '✅ Точка взята (точность ~' + Math.round(p.coords.accuracy) + ' м). Не забудьте сохранить.'; btn.disabled = false;
+  }, e => { msg.textContent = 'Не удалось: ' + (e.code === 1 ? 'нет разрешения на геолокацию' : e.message); btn.disabled = false; },
+  {enableHighAccuracy: true, timeout: 15000});
+}
+document.querySelectorAll('#price,#prepay').forEach(el => el.value && curHint(el, el.id + 'Hint'));
+</script>
+{% endblock %}
+{% block topright %}<script>
+function curHint(el, id) {
+  const s = el.value.toLowerCase(), v = parseFloat(s.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
+  let usd = /\$|usd|долл/.test(s) ? true : (/сум|сўм|so'?m|sum/.test(s) ? false : (v > 0 && v < 50000));
+  document.getElementById(id).innerHTML = v ? (usd ? '💵 Будет сохранено в <b>долларах</b>' : '🇺🇿 Будет сохранено в <b>сумах</b>') : '';
+}
+function myLoc(btn) {
+  const msg = document.getElementById('locMsg');
+  if (!navigator.geolocation) { msg.textContent = 'Телефон не даёт доступ к геолокации'; return; }
+  btn.disabled = true; msg.textContent = 'Определяю местоположение…';
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById('loc').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+    msg.textContent = '✅ Точка взята (точность ~' + Math.round(p.coords.accuracy) + ' м). Не забудьте сохранить.'; btn.disabled = false;
+  }, e => { msg.textContent = 'Не удалось: ' + (e.code === 1 ? 'нет разрешения на геолокацию' : e.message); btn.disabled = false; },
+  {enableHighAccuracy: true, timeout: 15000});
+}
+document.querySelectorAll('#price,#prepay').forEach(el => el.value && curHint(el, el.id + 'Hint'));
+</script>
+{% endblock %}
 {% block content %}
 <form method="post">
   <div class="card">
@@ -14,9 +68,22 @@
     <div class="h">⚡ Договор</div>
     <div class="form2">
       <div><label>Мощность, кВт</label><input name="kw" inputmode="decimal" value="{{ '%g'|format(o.kw) if o and o.kw }}"></div>
-      <div><label>Цена договора, сум</label><input name="price" inputmode="decimal" value="{{ '%.0f'|format(o.price) if o and o.price }}" placeholder="65 000 000"></div>
+      <div><label>Цена договора</label><input name="price" id="price" inputmode="decimal" oninput="curHint(this,'priceHint')"
+        value="{{ (('%.0f'|format(o.price)) ~ ('$' if o.currency == 'USD' else '')) if o and o.price }}" placeholder="3000 или 36 000 000">
+        <div class="mute" id="priceHint" style="margin-top:4px"></div></div>
     </div>
-    {% if not o %}<label>Предоплата, сум</label><input name="prepay" inputmode="decimal" placeholder="0">{% endif %}
+    {% if not o %}<label>Предоплата</label><input name="prepay" id="prepay" inputmode="decimal" placeholder="0" oninput="curHint(this,'prepayHint')">
+    <div class="mute" id="prepayHint" style="margin-top:4px"></div>{% endif %}
+    <p class="mute" style="margin-top:8px">До 50 000 — доллары ($), от 50 000 — сумы. Можно указать явно: «3000$» или «40000 сум».</p>
+  </div>
+  <div class="card">
+    <div class="h">📍 Локация объекта</div>
+    <input name="location" id="loc" value="{{ ('%s, %s'|format(o.lat, o.lon)) if o and o.lat is not none }}" placeholder="Необязательно: координаты или ссылка на карту">
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="btn sec sm" onclick="myLoc(this)">📍 Я на объекте — взять моё местоположение</button>
+      <button type="button" class="btn sec sm" onclick="document.getElementById('loc').value=''">Очистить</button>
+    </div>
+    <p class="mute" id="locMsg" style="margin-top:6px">Ещё способ: отправьте свою геопозицию боту, и он предложит выбрать объект.</p>
   </div>
   <div class="card">
     <div class="h">👥 Исполнители</div>
@@ -38,4 +105,22 @@
   </div>
   <button class="btn wide">{{ 'Сохранить' if o else '➕ Создать объект' }}</button>
 </form>
+<script>
+function curHint(el, id) {
+  const s = el.value.toLowerCase(), v = parseFloat(s.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
+  let usd = /\$|usd|долл/.test(s) ? true : (/сум|сўм|so'?m|sum/.test(s) ? false : (v > 0 && v < 50000));
+  document.getElementById(id).innerHTML = v ? (usd ? '💵 Будет сохранено в <b>долларах</b>' : '🇺🇿 Будет сохранено в <b>сумах</b>') : '';
+}
+function myLoc(btn) {
+  const msg = document.getElementById('locMsg');
+  if (!navigator.geolocation) { msg.textContent = 'Телефон не даёт доступ к геолокации'; return; }
+  btn.disabled = true; msg.textContent = 'Определяю местоположение…';
+  navigator.geolocation.getCurrentPosition(p => {
+    document.getElementById('loc').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+    msg.textContent = '✅ Точка взята (точность ~' + Math.round(p.coords.accuracy) + ' м). Не забудьте сохранить.'; btn.disabled = false;
+  }, e => { msg.textContent = 'Не удалось: ' + (e.code === 1 ? 'нет разрешения на геолокацию' : e.message); btn.disabled = false; },
+  {enableHighAccuracy: true, timeout: 15000});
+}
+document.querySelectorAll('#price,#prepay').forEach(el => el.value && curHint(el, el.id + 'Hint'));
+</script>
 {% endblock %}

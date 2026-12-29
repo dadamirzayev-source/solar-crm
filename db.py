@@ -2,6 +2,8 @@
 import os
 import secrets
 import sqlite3
+
+import rates
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -83,10 +85,20 @@ def ex(sql, p=()):
 def init():
     c = _conn()
     c.executescript(SCHEMA)
-    try:  # миграция: язык пользователя (добавлено позже, старые данные сохраняются)
-        c.execute("ALTER TABLE users ADD COLUMN lang TEXT")
-    except sqlite3.OperationalError:
-        pass
+    # миграции: новые колонки добавляются к старой базе, данные сохраняются
+    for sql in ["ALTER TABLE users ADD COLUMN lang TEXT",
+                "ALTER TABLE objects ADD COLUMN currency TEXT DEFAULT 'UZS'",
+                "ALTER TABLE objects ADD COLUMN lat REAL",
+                "ALTER TABLE objects ADD COLUMN lon REAL",
+                "ALTER TABLE payments ADD COLUMN currency TEXT DEFAULT 'UZS'",
+                "ALTER TABLE payments ADD COLUMN rate REAL"]:
+        try:
+            c.execute(sql)
+        except sqlite3.OperationalError:
+            pass
+    c.execute("UPDATE objects SET currency='UZS' WHERE currency IS NULL")
+    c.execute("UPDATE payments SET currency='UZS' WHERE currency IS NULL")
+    c.execute("UPDATE payments SET rate=? WHERE rate IS NULL", (rates.get(),))
     c.commit()
     c.close()
 
@@ -182,7 +194,10 @@ def team_tg_ids(tid):
 # ---------- объекты ----------
 OBJ_SELECT = """
 SELECT o.*,
-  COALESCE((SELECT SUM(amount) FROM payments p WHERE p.object_id=o.id),0) AS paid,
+  COALESCE((SELECT SUM(CASE WHEN p.currency=o.currency THEN p.amount
+                             WHEN o.currency='USD' THEN p.amount / p.rate
+                             ELSE p.amount * p.rate END)
+            FROM payments p WHERE p.object_id=o.id),0) AS paid,
   COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.object_id=o.id),0) AS spent,
   COALESCE((SELECT SUM(qty) FROM shipments s WHERE s.object_id=o.id),0) AS shipped_qty,
   wt.name AS welding_team, et.name AS electric_team, st.name AS supply_team
@@ -195,8 +210,15 @@ LEFT JOIN teams st ON st.id=o.supply_team_id
 
 def _finish(o):
     if o:
-        o["debt"] = (o["price"] or 0) - (o["paid"] or 0)
-        o["profit"] = (o["price"] or 0) - (o["spent"] or 0)
+        cur = o.get("currency") or "UZS"
+        o["currency"] = cur
+        o["debt"] = (o["price"] or 0) - (o["paid"] or 0)                       # в валюте договора
+        o["spent_cur"] = rates.convert(o["spent"], "UZS", cur)                  # расходы всегда в сумах
+        o["profit"] = (o["price"] or 0) - o["spent_cur"]                        # в валюте договора
+        # для общих итогов всё в сумах по текущему курсу
+        o["price_uzs"] = rates.to_uzs(o["price"], cur)
+        o["paid_uzs"] = rates.to_uzs(o["paid"], cur)
+        o["debt_uzs"] = rates.to_uzs(o["debt"], cur)
         o["status_label"] = STATUSES.get(o["status"], o["status"])
     return o
 
@@ -238,7 +260,7 @@ def user_roles_on_object(uid, obj):
     return roles
 
 
-OBJ_FIELDS = ["client_name", "phone", "address", "kw", "price", "note",
+OBJ_FIELDS = ["client_name", "phone", "address", "kw", "price", "currency", "lat", "lon", "note",
               "welding_team_id", "electric_team_id", "supply_team_id"]
 
 
@@ -284,9 +306,9 @@ def delete_shipment(sid):
 
 
 # ---------- оплаты ----------
-def add_payment(oid, amount, note, paid_at=None):
-    return ex("INSERT INTO payments(object_id,amount,note,paid_at) VALUES(?,?,?,?)",
-              (oid, amount, note, paid_at or now()))
+def add_payment(oid, amount, note, paid_at=None, currency="UZS"):
+    return ex("INSERT INTO payments(object_id,amount,note,paid_at,currency,rate) VALUES(?,?,?,?,?,?)",
+              (oid, amount, note, paid_at or now(), currency, rates.get()))
 
 
 def payments(oid):
@@ -350,11 +372,12 @@ def team_spent_on_object(oid, team_ids):
 
 
 def totals(objs):
+    """Итоги в сумах (доллары пересчитаны по текущему курсу ЦБ)."""
     return {
-        "price": sum(o["price"] or 0 for o in objs),
-        "paid": sum(o["paid"] for o in objs),
-        "debt": sum(max(o["debt"], 0) for o in objs),
+        "price": sum(o["price_uzs"] for o in objs),
+        "paid": sum(o["paid_uzs"] for o in objs),
+        "debt": sum(max(o["debt_uzs"], 0) for o in objs),
         "spent": sum(o["spent"] for o in objs),
-        "profit": sum(o["profit"] for o in objs),
+        "profit": sum(o["price_uzs"] - o["spent"] for o in objs),
         "kw": sum(o["kw"] or 0 for o in objs),
     }

@@ -28,6 +28,17 @@ def money(v, lang=None):
     return f"{float(v or 0):,.0f}".replace(",", " ") + f" {cur}"
 
 
+def cmoney(v, cur, lang=None):
+    """Сумма в валюте: $3 000 или 36 000 000 сум."""
+    if cur == "USD":
+        return "$" + f"{float(v or 0):,.0f}".replace(",", " ")
+    return money(v, lang)
+
+
+def omoney(o, key, lang=None):
+    return cmoney(o[key], o.get("currency", "UZS"), lang)
+
+
 def kw_str(lang, v):
     return f"{v or 0:g} {t(lang, 'kw')}"
 
@@ -202,8 +213,8 @@ async def apply_action(bot, act, oid, actor=None, lang="ru", qty=0, comment="", 
         db.set_object(oid, **upd)
         if bot:
             await notify_admins(bot, lambda lg: (
-                t(lg, "n_elec_admin", actor=who(lg), obj=obj_title(o), price=money(o["price"], lg),
-                  paid=money(o["paid"], lg), debt=money(o["debt"], lg)),
+                t(lg, "n_elec_admin", actor=who(lg), obj=obj_title(o), price=omoney(o, "price", lg),
+                  paid=omoney(o, "paid", lg), debt=omoney(o, "debt", lg)),
                 kb([[IB(text=t(lg, "btn_mark_closed"), callback_data=f"ok:close:{oid}")]])))
         return t(lang, "res_elec_done")
     if act == "close":
@@ -217,11 +228,22 @@ async def notify_new_expense(bot, u, e):
         t(alg, "admin_new_exp", name=u["name"], team=e["team_name"] or "", line=expense_line(e, alg)), None))
 
 
+def loc_kb(o, lg):
+    if o.get("lat") is None or o.get("lon") is None:
+        return None
+    return kb([[IB(text=t(lg, "btn_location"), callback_data=f"loc:{o['id']}")]])
+
+
+def maps_links(o):
+    return (f"https://maps.google.com/?q={o['lat']},{o['lon']}",
+            f"https://yandex.uz/maps/?pt={o['lon']},{o['lat']}&z=17&l=map")
+
+
 async def notify_new_object(bot, o):
     """Вызывается веб-панелью при создании объекта."""
     for k in db.KINDS:
         await send_each(bot, db.team_tg_ids(o[f"{k}_team_id"]), lambda lg: (
-            t(lg, "n_new_object", obj=obj_title(o), phone=o["phone"] or "-", kw=kw_str(lg, o["kw"])), None))
+            t(lg, "n_new_object", obj=obj_title(o), phone=o["phone"] or "-", kw=kw_str(lg, o["kw"])), loc_kb(o, lg)))
 
 
 # ---------- FSM ----------
@@ -521,8 +543,8 @@ async def my_objects(m: Message, state: FSMContext):
                 + t(lg, "stage", stage=t(lg, f"st_{o['status']}"))
                 + (t(lg, "shipped_mark", qty=o["shipped_qty"]) if o["shipped_qty"] else ""))
         if admin:
-            text += "\n\n" + t(lg, "admin_card", price=money(o["price"], lg), paid=money(o["paid"], lg),
-                               debt=money(o["debt"], lg), spent=money(o["spent"], lg))
+            text += "\n\n" + t(lg, "admin_card", price=omoney(o, "price", lg), paid=omoney(o, "paid", lg),
+                               debt=omoney(o, "debt", lg), spent=money(o["spent"], lg))
         else:
             spent = db.team_spent_on_object(o["id"], list(roles.values()))
             text += "\n" + t(lg, "team_spent", sum=money(spent, lg))
@@ -530,6 +552,8 @@ async def my_objects(m: Message, state: FSMContext):
             text += "\n" + t(lg, "stage_done")
         rows = [[IB(text=action_label(lg, a), callback_data=f"do:{a}:{o['id']}")]
                 for a in available_actions(o, roles, admin)]
+        if o.get("lat") is not None:
+            rows.append([IB(text=t(lg, "btn_location"), callback_data=f"loc:{o['id']}")])
         await m.answer(text, reply_markup=kb(rows) if rows else None)
 
 
@@ -606,6 +630,46 @@ async def action_do(c: CallbackQuery, bot: Bot):
     await c.answer()
 
 
+# ---------- геолокация ----------
+@router.callback_query(F.data.startswith("loc:"))
+async def send_loc(c: CallbackQuery, bot: Bot):
+    o, lg = db.get_object(int(c.data[4:])), L(c.from_user.id)
+    if not can_see_object(me(c.from_user), c.from_user.id, o) or o["lat"] is None:
+        return await c.answer(t(lg, "no_obj_access"), show_alert=True)
+    g, y = maps_links(o)
+    await bot.send_location(c.from_user.id, o["lat"], o["lon"])
+    await c.message.answer(f"📍 {obj_title(o)}", reply_markup=kb([[IB(text="Google Maps", url=g), IB(text="Yandex", url=y)]]))
+    await c.answer()
+
+
+@router.message(F.location)
+async def got_location(m: Message, state: FSMContext):
+    """Руководитель отправляет свою геопозицию → выбирает объект, к которому её привязать."""
+    lg = L(m.from_user.id)
+    if not is_admin(m.from_user.id):
+        return
+    await state.clear()
+    await state.update_data(lat=m.location.latitude, lon=m.location.longitude)
+    objs = db.list_objects(active_only=True)
+    if not objs:
+        return await m.answer(t(lg, "no_active"))
+    rows = [[IB(text=obj_title(o)[:60], callback_data=f"setloc:{o['id']}")] for o in objs[:60]]
+    await m.answer(t(lg, "loc_pick"), reply_markup=kb(rows))
+
+
+@router.callback_query(F.data.startswith("setloc:"))
+async def set_loc(c: CallbackQuery, state: FSMContext):
+    lg = L(c.from_user.id)
+    d = await state.get_data()
+    if not is_admin(c.from_user.id) or "lat" not in d:
+        return await c.answer(t(lg, "not_available"), show_alert=True)
+    oid = int(c.data[7:])
+    db.set_object(oid, lat=d["lat"], lon=d["lon"])
+    await state.clear()
+    await c.message.edit_text(t(lg, "loc_saved", obj=obj_title(db.get_object(oid))))
+    await c.answer()
+
+
 # ---------- руководитель ----------
 @router.message(btn("btn_sum"))
 async def summary(m: Message, state: FSMContext):
@@ -632,6 +696,6 @@ async def debts(m: Message, state: FSMContext):
     objs = sorted([o for o in db.list_objects() if o["debt"] > 0], key=lambda o: -o["debt"])
     if not objs:
         return await m.answer(t(lg, "no_debts"))
-    lines = [f"#{o['id']} {o['client_name']} ({o['phone'] or '-'}) — {money(o['debt'], lg)}" for o in objs[:40]]
-    await m.answer(t(lg, "debts_title", n=len(objs), total=money(sum(o["debt"] for o in objs), lg))
+    lines = [f"#{o['id']} {o['client_name']} ({o['phone'] or '-'}) — {omoney(o, 'debt', lg)}" for o in objs[:40]]
+    await m.answer(t(lg, "debts_title", n=len(objs), total=money(sum(o["debt_uzs"] for o in objs), lg))
                    + "\n\n" + "\n".join(lines))

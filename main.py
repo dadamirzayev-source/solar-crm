@@ -14,6 +14,7 @@ from aiogram.fsm.storage.memory import MemoryStorage  # noqa: E402
 
 import bot as botmod  # noqa: E402
 import db  # noqa: E402
+import rates  # noqa: E402
 import web  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -23,6 +24,7 @@ state = {"bot": None}
 @asynccontextmanager
 async def lifespan(app):
     db.init()
+    rate_task = asyncio.create_task(rates.loop())  # курс доллара ЦБ, обновление каждые 6 часов
     task = None
     token = os.getenv("BOT_TOKEN")
     if token:
@@ -36,6 +38,7 @@ async def lifespan(app):
     else:
         logging.warning("BOT_TOKEN не задан — работает только веб-панель")
     yield
+    rate_task.cancel()
     if task:
         task.cancel()
         await state["bot"].session.close()

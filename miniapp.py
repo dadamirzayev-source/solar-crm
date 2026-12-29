@@ -59,12 +59,12 @@ def create_router(get_bot):
     def obj_json(o, ctx):
         roles = db.user_roles_on_object(ctx["u"]["id"], o)
         d = {k: o[k] for k in ("id", "client_name", "address", "phone", "kw", "status", "shipped_qty",
-                               "welding_team", "electric_team", "supply_team", "note")}
+                               "welding_team", "electric_team", "supply_team", "note", "lat", "lon")}
         d["roles"] = list(roles)
         d["actions"] = botmod.available_actions(o, roles, ctx["admin"])
         d["team_spent"] = db.team_spent_on_object(o["id"], list(roles.values()))
         if ctx["admin"]:  # финансы видит только руководитель
-            d.update(price=o["price"], paid=o["paid"], debt=o["debt"], spent=o["spent"])
+            d.update(price=o["price"], paid=o["paid"], debt=o["debt"], spent=o["spent"], currency=o["currency"])
         return d
 
     def my_objects(ctx):
