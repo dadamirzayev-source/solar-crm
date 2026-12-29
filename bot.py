@@ -671,6 +671,14 @@ async def set_loc(c: CallbackQuery, state: FSMContext):
 
 
 # ---------- руководитель ----------
+@router.message(Command("backup"))
+async def backup_now(m: Message, bot: Bot):
+    if not is_admin(m.from_user.id):
+        return
+    import backup
+    await m.answer("💾 Готовлю копию базы…")
+    await backup.send(bot, [m.from_user.id])
+
 @router.message(btn("btn_sum"))
 async def summary(m: Message, state: FSMContext):
     await state.clear()

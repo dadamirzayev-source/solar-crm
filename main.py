@@ -15,6 +15,7 @@ from aiogram.fsm.storage.memory import MemoryStorage  # noqa: E402
 import bot as botmod  # noqa: E402
 import db  # noqa: E402
 import rates  # noqa: E402
+import backup  # noqa: E402
 import web  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
@@ -35,12 +36,14 @@ async def lifespan(app):
         await botmod.set_menu_button(b)  # общая кнопка «📱 Приложение», если задан WEBAPP_URL
         state["bot"] = b
         task = asyncio.create_task(dp.start_polling(b, handle_signals=False))
+        backup_task = asyncio.create_task(backup.loop(b, botmod.ADMIN_IDS))  # копия базы каждую ночь
     else:
         logging.warning("BOT_TOKEN не задан — работает только веб-панель")
     yield
     rate_task.cancel()
     if task:
         task.cancel()
+        backup_task.cancel()
         await state["bot"].session.close()
 
 

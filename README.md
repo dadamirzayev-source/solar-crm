@@ -37,3 +37,15 @@ docker compose up -d --build
 - Копии базы лежат в `backups/`
 
 Данные (`data/solar.db`) и настройки (`.env`) хранятся только на сервере и на GitHub не попадают.
+
+## Резервная копия в Telegram
+Каждую ночь в 3:00 бот присылает руководителю файл `solar-ДАТА.db.gz` (час меняется в `.env`: `BACKUP_HOUR=3`).
+Копия в любой момент: команда `/backup` в боте.
+
+**Восстановление** (например, на новом сервере после установки):
+```bash
+cd ~/solar-crm
+docker compose down
+gunzip -c solar-2026-12-30_03-00.db.gz > data/solar.db
+docker compose up -d
+```
