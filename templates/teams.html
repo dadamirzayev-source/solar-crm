@@ -1,14 +1,5 @@
 {% extends "base.html" %}
-{% block toptitle %}Бригады<div class="card" id="appInfo" style="display:none;margin-top:18px">
-  <div class="h">📱 О приложении</div>
-  <div class="row between"><span class="mute">Версия</span><b id="appVer"></b></div>
-  <button class="btn sec wide" style="margin-top:10px" onclick="SolarApp.checkUpdate()">🔄 Проверить обновления</button>
-</div>
-<script>
-if (window.SolarApp) { document.getElementById('appInfo').style.display = 'block';
-  document.getElementById('appVer').textContent = SolarApp.version(); }
-</script>
-{% endblock %}
+{% block toptitle %}Бригады{% endblock %}
 {% block content %}
 <div class="card">
   <div class="h">➕ Новая бригада</div>
@@ -70,13 +61,12 @@ if (window.SolarApp) { document.getElementById('appInfo').style.display = 'block
 </div>
 {% else %}<div class="card mute">Нет бригад</div>{% endfor %}
 {% endfor %}
-<div class="card" id="appInfo" style="display:none;margin-top:18px">
-  <div class="h">📱 О приложении</div>
-  <div class="row between"><span class="mute">Версия</span><b id="appVer"></b></div>
-  <button class="btn sec wide" style="margin-top:10px" onclick="SolarApp.checkUpdate()">🔄 Проверить обновления</button>
+<div class="row between" id="appInfo" style="display:none;margin:18px 4px 4px">
+  <span class="mute">📱 Приложение · версия <b id="appVer" style="color:var(--ink)"></b></span>
+  <button class="btn sec sm" type="button" onclick="SolarApp.checkUpdate()">🔄 Обновления</button>
 </div>
 <script>
-if (window.SolarApp) { document.getElementById('appInfo').style.display = 'block';
+if (window.SolarApp) { document.getElementById('appInfo').style.display = 'flex';
   document.getElementById('appVer').textContent = SolarApp.version(); }
 </script>
 {% endblock %}
