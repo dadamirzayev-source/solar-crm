@@ -10,7 +10,7 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton as IB, InlineKeyb
                            KeyboardButton, MenuButtonWebApp, Message, ReplyKeyboardMarkup, WebAppInfo)
 
 import db
-from i18n import LANGS, all_variants, cat, t
+from i18n import LANGS, all_variants, cat, t, unit
 
 log = logging.getLogger("bot")
 ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x}
@@ -55,6 +55,15 @@ def is_admin(tg_id):
     return tg_id in ADMIN_IDS
 
 
+def is_supply(tg_id):
+    u = db.q1("SELECT id FROM users WHERE tg_id=?", (tg_id,))
+    return bool(u) and any(tm["kind"] == "supply" for tm in db.user_teams(u["id"]))
+
+
+def qty_str(v, u, lg):
+    return f"{v:g} {unit(lg, u)}"
+
+
 def L(tg_id):
     return db.user_lang(tg_id)
 
@@ -69,6 +78,8 @@ def menu(tg_id):
             [KeyboardButton(text=t(lg, "btn_obj")), KeyboardButton(text=t(lg, "btn_exp"))]]
     if is_admin(tg_id):
         rows.append([KeyboardButton(text=t(lg, "btn_sum")), KeyboardButton(text=t(lg, "btn_debt"))])
+    if is_admin(tg_id) or is_supply(tg_id):
+        rows.append([KeyboardButton(text=t(lg, "btn_stock"))])
     rows.append([KeyboardButton(text=t(lg, "btn_lang"))])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
@@ -99,7 +110,8 @@ def obj_title(o):
 
 
 MENU_TEXTS = set().union(*(all_variants(k) for k in
-                          ["btn_add", "btn_obj", "btn_exp", "btn_sum", "btn_debt", "btn_lang", "btn_cancel"]))
+                          ["btn_add", "btn_obj", "btn_exp", "btn_sum", "btn_debt", "btn_lang", "btn_cancel",
+                           "btn_stock"]))
 NOT_MENU = ~F.text.in_(MENU_TEXTS)  # чтобы кнопки меню работали даже посреди ввода
 
 
@@ -224,6 +236,31 @@ async def apply_action(bot, act, oid, actor=None, lang="ru", qty=0, comment="", 
     return "?"
 
 
+async def apply_shipment(bot, oid, lines, actor=None, lang="ru", comment="", user_id=None):
+    """lines: [(item_id, qty>0)] — списываем со склада на объект и уведомляем сварщиков и руководителя."""
+    o = db.get_object(oid)
+    lines = [(int(i), float(q)) for i, q in lines if float(q) > 0]
+    if not o or not lines:
+        return t(lang, "ship_empty_cart")
+    for iid, qv in lines:
+        db.add_move(iid, -qv, "out", object_id=oid, user_id=user_id, comment=comment)
+    items = {it["id"]: it for it in db.list_items(active=False)}
+    note = f"\n📝 {comment}" if comment else ""
+    if bot:
+        def build(lg):
+            body = "\n".join(f"• {items[i]['name']} — {qty_str(qv, items[i]['unit'], lg)}" for i, qv in lines)
+            return t(lg, "n_shipped_items", obj=obj_title(o), actor=actor or t(lg, "role_admin"),
+                     lines=body, comment=note), loc_kb(o, lg)
+        await send_each(bot, db.team_tg_ids(o["welding_team_id"]), build)
+        await notify_admins(bot, build)
+        for iid, _ in lines:  # предупреждение, если товар заканчивается
+            it = items[iid]
+            if it["min_qty"] and it["balance"] <= it["min_qty"]:
+                await notify_admins(bot, lambda lg, it=it: (
+                    t(lg, "low_stock", item=it["name"], bal=qty_str(it["balance"], it["unit"], lg)), None))
+    return t(lang, "res_shipped_items", n=len(lines))
+
+
 async def notify_new_expense(bot, u, e):
     await notify_admins(bot, lambda alg: (
         t(alg, "admin_new_exp", name=u["name"], team=e["team_name"] or "", line=expense_line(e, alg)), None))
@@ -255,6 +292,12 @@ class AddExp(StatesGroup):
 
 
 class Ship(StatesGroup):
+    qty = State()
+    comment = State()
+
+
+class ShipItems(StatesGroup):
+    pick = State()
     qty = State()
     comment = State()
 
@@ -542,7 +585,7 @@ async def my_objects(m: Message, state: FSMContext):
         roles = db.user_roles_on_object(u["id"], o)
         text = (f"🏗 {obj_title(o)}\n📞 {o['phone'] or '-'}\n⚡ {kw_str(lg, o['kw'])}\n"
                 + t(lg, "stage", stage=t(lg, f"st_{o['status']}"))
-                + (t(lg, "shipped_mark", qty=o["shipped_qty"]) if o["shipped_qty"] else ""))
+                + (t(lg, "shipped_mark", qty=f"{o['shipped_qty']:g}") if o["shipped_qty"] else ""))
         if admin:
             text += "\n\n" + t(lg, "admin_card", price=omoney(o, "price", lg), paid=omoney(o, "paid", lg),
                                debt=omoney(o, "debt", lg), spent=money(o["spent"], lg))
@@ -565,10 +608,116 @@ async def ship_start(c: CallbackQuery, state: FSMContext):
     roles = db.user_roles_on_object(u["id"], o) if o else {}
     if not o or "ship" not in available_actions(o, roles, is_admin(c.from_user.id)):
         return await c.answer(t(lg, "not_available"), show_alert=True)
+    await c.answer()
+    if db.list_items():  # есть товары на складе — отгрузка списком
+        await state.set_state(ShipItems.pick)
+        await state.update_data(oid=oid, cart={})
+        await c.message.answer("🚚", reply_markup=cancel_kb(lg))
+        return await show_cart(c.message, state, lg)
     await state.set_state(Ship.qty)
     await state.update_data(oid=oid)
     await c.message.answer(t(lg, "ship_qty", obj=obj_title(o)), reply_markup=cancel_kb(lg))
+
+
+async def show_cart(msg: Message, state: FSMContext, lg, edit=False):
+    d = await state.get_data()
+    o, cart = db.get_object(d["oid"]), d.get("cart", {})
+    items = db.list_items()
+    by_id = {it["id"]: it for it in items}
+    text = t(lg, "ship_pick", obj=obj_title(o))
+    if cart:
+        text += "\n\n" + t(lg, "ship_cart") + "\n" + "\n".join(
+            f"• {by_id[int(i)]['name']} — {qty_str(qv, by_id[int(i)]['unit'], lg)}" for i, qv in cart.items() if int(i) in by_id)
+    rows = [[IB(text=f"{'✔️ ' if str(it['id']) in cart else ''}{it['name']} · {qty_str(it['balance'], it['unit'], lg)}"[:60],
+                callback_data=f"si:{it['id']}")] for it in items[:40]]
+    rows.append([IB(text=t(lg, "btn_done"), callback_data="si_done"), IB(text=t(lg, "btn_clear"), callback_data="si_clear")])
+    if edit:
+        try:
+            return await msg.edit_text(text, reply_markup=kb(rows))
+        except Exception:
+            pass
+    await msg.answer(text, reply_markup=kb(rows))
+
+
+@router.callback_query(ShipItems.pick, F.data.startswith("si:"))
+async def ship_item(c: CallbackQuery, state: FSMContext):
+    lg, it = L(c.from_user.id), db.get_item(int(c.data[3:]))
+    if not it:
+        return await c.answer()
+    await state.update_data(item=it["id"])
+    await state.set_state(ShipItems.qty)
+    await c.message.answer(t(lg, "ship_item_qty", item=it["name"], unit=unit(lg, it["unit"]),
+                             bal=qty_str(it["balance"], it["unit"], lg)))
     await c.answer()
+
+
+@router.message(ShipItems.qty, NOT_MENU)
+async def ship_item_qty(m: Message, state: FSMContext):
+    lg = L(m.from_user.id)
+    v = parse_amount(m.text)
+    if not v:
+        return await m.answer(t(lg, "bad_qty"))
+    d = await state.get_data()
+    cart = dict(d.get("cart", {}))
+    cart[str(d["item"])] = v
+    await state.update_data(cart=cart)
+    await state.set_state(ShipItems.pick)
+    it = db.get_item(d["item"])
+    if it and it["balance"] - v < 0:
+        await m.answer(t(lg, "ship_minus", item=it["name"], bal=qty_str(it["balance"] - v, it["unit"], lg)))
+    await show_cart(m, state, lg)
+
+
+@router.callback_query(ShipItems.pick, F.data == "si_clear")
+async def ship_clear(c: CallbackQuery, state: FSMContext):
+    await state.update_data(cart={})
+    await show_cart(c.message, state, L(c.from_user.id), edit=True)
+    await c.answer()
+
+
+@router.callback_query(ShipItems.pick, F.data == "si_done")
+async def ship_done(c: CallbackQuery, state: FSMContext):
+    lg = L(c.from_user.id)
+    if not (await state.get_data()).get("cart"):
+        return await c.answer(t(lg, "ship_empty_cart"), show_alert=True)
+    await state.set_state(ShipItems.comment)
+    await c.message.answer(t(lg, "ship_comment"),
+                           reply_markup=kb([[IB(text=t(lg, "no_comment"), callback_data="si_nocomment")]]))
+    await c.answer()
+
+
+async def _ship_items_save(msg: Message, tg_user, state: FSMContext, bot: Bot, comment):
+    d = await state.get_data()
+    await state.clear()
+    u, lg = me(tg_user), L(tg_user.id)
+    result = await apply_shipment(bot, d["oid"], list(d["cart"].items()), actor=u["name"], lang=lg,
+                                  comment=comment, user_id=u["id"])
+    await msg.answer(f"✅ {result}", reply_markup=menu(tg_user.id))
+
+
+@router.message(ShipItems.comment, NOT_MENU)
+async def ship_items_comment(m: Message, state: FSMContext, bot: Bot):
+    await _ship_items_save(m, m.from_user, state, bot, (m.text or "").strip())
+
+
+@router.callback_query(ShipItems.comment, F.data == "si_nocomment")
+async def ship_items_nocomment(c: CallbackQuery, state: FSMContext, bot: Bot):
+    await c.answer()
+    await _ship_items_save(c.message, c.from_user, state, bot, "")
+
+
+@router.message(btn("btn_stock"))
+async def stock_view(m: Message, state: FSMContext):
+    await state.clear()
+    lg = L(m.from_user.id)
+    if not (is_admin(m.from_user.id) or is_supply(m.from_user.id)):
+        return
+    items = db.list_items()
+    if not items:
+        return await m.answer(t(lg, "stock_empty"))
+    lines = [f"{'🔴' if it['balance'] < 0 else ('🟠' if it['low'] else '🟢')} {it['name']} — "
+             f"{qty_str(it['balance'], it['unit'], lg)}" for it in items]
+    await m.answer(t(lg, "stock_title") + "\n\n" + "\n".join(lines))
 
 
 @router.message(Ship.qty, NOT_MENU)

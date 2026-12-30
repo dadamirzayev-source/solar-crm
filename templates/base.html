@@ -112,6 +112,7 @@ form.inline{display:inline}
   <a href="/" class="{{ 'on' if (p == '/' and not debt) or (p.startswith('/objects/') and p != '/objects/new') }}">🏠<span>Объекты</span></a>
   <a href="/objects/new" class="{{ 'on' if p == '/objects/new' }}">➕<span>Новый</span></a>
   <a href="/?status=debt" class="{{ 'on' if debt }}">💰<span>Долги</span></a>
+  <a href="/stock" class="{{ 'on' if p == '/stock' }}">📦<span>Склад</span></a>
   <a href="/teams" class="{{ 'on' if p == '/teams' }}">👥<span>Бригады</span></a>
 </nav>
 {% endif %}

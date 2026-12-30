@@ -140,6 +140,35 @@ def create_router(get_bot):
                                         user_id=ctx["u"]["id"])
         return {"ok": True, "message": msg, "object": obj_json(db.get_object(oid), ctx)}
 
+    @r.get("/api/app/items")
+    async def items(ctx=Depends(who)):
+        if not (ctx["admin"] or botmod.is_supply(ctx["tg"])):
+            return []
+        return [{"id": it["id"], "name": it["name"], "unit": it["unit"], "balance": it["balance"], "low": bool(it["low"])}
+                for it in db.list_items()]
+
+    @r.post("/api/app/objects/{oid}/ship")
+    async def ship_items(oid: int, request: Request, ctx=Depends(who)):
+        body = await request.json()
+        o = get_obj_checked(ctx, oid)
+        roles = db.user_roles_on_object(ctx["u"]["id"], o)
+        if "ship" not in botmod.available_actions(o, roles, ctx["admin"]):
+            raise HTTPException(409, "not available")
+        valid = {it["id"] for it in db.list_items()}
+        lines = []
+        for ln in body.get("items") or []:
+            try:
+                iid, qv = int(ln.get("item_id")), float(str(ln.get("qty")).replace(",", "."))
+            except (TypeError, ValueError):
+                continue
+            if iid in valid and qv > 0:
+                lines.append((iid, qv))
+        if not lines:
+            raise HTTPException(400, "items")
+        msg = await botmod.apply_shipment(get_bot(), oid, lines, actor=ctx["u"]["name"], lang=ctx["lang"],
+                                          comment=(body.get("comment") or "").strip()[:300], user_id=ctx["u"]["id"])
+        return {"ok": True, "message": msg, "object": obj_json(db.get_object(oid), ctx)}
+
     @r.get("/api/app/expenses")
     async def expenses(ctx=Depends(who)):
         return [exp_json(e, ctx) for e in db.expenses_for_user(ctx["u"]["id"], 50)]

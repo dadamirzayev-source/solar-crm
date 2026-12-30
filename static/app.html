@@ -79,7 +79,7 @@ const I = {
   save:'Сохранить',saved:'Расход сохранён',del:'Удалить',delQ:'Удалить этот расход?',deleted:'Удалено',edit:'Изменить расход',
   noExp:'Расходов пока нет',total:'Всего',edited:'изм.',fill:'Выберите объект, сумму и категорию',
   stages:'Этапы',ship:'Отгрузка',weld:'Сварка',elec:'Электромонтаж',close:'Сдача клиенту',inWork:'в работе',
-  notSet:'не назначено',qty:'Количество панелей, шт.',shipPh:'Модель, машина…',confirm:'Подтвердить',cancel:'Отмена',
+  notSet:'не назначено',qty:'Количество панелей, шт.',shipPh:'Модель, машина…',confirm:'Подтвердить',cancel:'Отмена',shipItems:'Что отгружаете? Укажите количество',stockLeft:'на складе',
   noAccess:'Нет доступа',noAccessTxt:'Попросите у руководителя ссылку-приглашение в бригаду и откройте приложение из бота.',
   openFromTg:'Откройте приложение через бота в Telegram.',err:'Ошибка, попробуйте ещё раз',lang:'Язык',
   contract:'Договор',paid:'Оплачено',debt:'Долг',spentAll:'Расходы',pcs:'шт.',kw:'кВт',cur:'сум',
@@ -92,7 +92,7 @@ const I = {
   save:'Saqlash',saved:'Xarajat saqlandi',del:"O'chirish",delQ:"Bu xarajat o'chirilsinmi?",deleted:"O'chirildi",edit:"Xarajatni o'zgartirish",
   noExp:"Hozircha xarajatlar yo'q",total:'Jami',edited:"o'zg.",fill:'Obyekt, summa va toifani tanlang',
   stages:'Bosqichlar',ship:"Jo'natish",weld:'Payvandlash',elec:'Elektromontaj',close:'Mijozga topshirish',inWork:'jarayonda',
-  notSet:'tayinlanmagan',qty:'Panellar soni, dona',shipPh:'Model, mashina…',confirm:'Tasdiqlash',cancel:'Bekor qilish',
+  notSet:'tayinlanmagan',qty:'Panellar soni, dona',shipPh:'Model, mashina…',confirm:'Tasdiqlash',cancel:'Bekor qilish',shipItems:"Nima jo'natyapsiz? Sonini kiriting",stockLeft:'omborda',
   noAccess:"Ruxsat yo'q",noAccessTxt:"Rahbardan brigadaga taklif havolasini so'rang va ilovani botdan oching.",
   openFromTg:'Ilovani Telegram botidan oching.',err:"Xatolik, qayta urinib ko'ring",lang:'Til',
   contract:'Shartnoma',paid:"To'langan",debt:'Qarz',spentAll:'Xarajatlar',pcs:'dona',kw:'kVt',cur:"so'm",
@@ -105,7 +105,7 @@ const I = {
   save:'Сақлаш',saved:'Харажат сақланди',del:'Ўчириш',delQ:'Бу харажат ўчирилсинми?',deleted:'Ўчирилди',edit:'Харажатни ўзгартириш',
   noExp:'Ҳозирча харажатлар йўқ',total:'Жами',edited:'ўзг.',fill:'Объект, сумма ва тоифани танланг',
   stages:'Босқичлар',ship:'Жўнатиш',weld:'Пайвандлаш',elec:'Электромонтаж',close:'Мижозга топшириш',inWork:'жараёнда',
-  notSet:'тайинланмаган',qty:'Панеллар сони, дона',shipPh:'Модел, машина…',confirm:'Тасдиқлаш',cancel:'Бекор қилиш',
+  notSet:'тайинланмаган',qty:'Панеллар сони, дона',shipPh:'Модел, машина…',confirm:'Тасдиқлаш',cancel:'Бекор қилиш',shipItems:'Нима жўнатяпсиз? Сонини киритинг',stockLeft:'омборда',
   noAccess:'Рухсат йўқ',noAccessTxt:'Раҳбардан бригадага таклиф ҳаволасини сўранг ва иловани ботдан очинг.',
   openFromTg:'Иловани Telegram ботидан очинг.',err:'Хатолик, қайта уриниб кўринг',lang:'Тил',
   contract:'Шартнома',paid:'Тўланган',debt:'Қарз',spentAll:'Харажатлар',pcs:'дона',kw:'кВт',cur:'сўм',
@@ -113,7 +113,7 @@ const I = {
   act:{ship:'🚚 Панелларни жўнатиш',weld:'🔥 Пайвандлашни якунлаш',elec:'⚡ Монтажни якунлаш',close:'🏁 Объектни мижозга топшириш'},
   cat:{'Материалы':'Материаллар','Расходники':'Сарф материаллари','Транспорт':'Транспорт','Оплата работы':'Иш ҳақи','Инструмент':'Асбоб-ускуна','Прочее':'Бошқа'}}
 };
-let S = {me:null, objs:[], exps:[], view:'objects', obj:null, form:{}, editing:null, shipFor:null, lang:'ru'};
+let S = {me:null, objs:[], exps:[], items:[], view:'objects', obj:null, form:{}, editing:null, shipFor:null, lang:'ru'};
 const T = () => I[S.lang] || I.ru;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = v => Math.round(+v || 0).toLocaleString('ru-RU').replace(/\u00a0|\u202f|,/g, ' ') + ' ' + T().cur;
@@ -177,7 +177,17 @@ function vObject() {
   const o = S.objs.find(x => x.id === S.obj); if (!o) return vObjects();
   const idx = ['welding','electric','ready','closed'].indexOf(o.status);
   const st = (cls, n, title, who, extra) => `<div class="st ${cls}"><i>${cls === 'done' ? '✓' : n}</i><div><b>${title}</b><small>${esc(who || T().notSet)}${extra || ''}</small></div></div>`;
-  const acts = o.actions.map(a => a === 'ship' && S.shipFor === o.id ? `
+  const U = {'шт':{ru:'шт',uz:'dona',uzc:'дона'},'м':{ru:'м',uz:'m',uzc:'м'},'кг':{ru:'кг',uz:'kg',uzc:'кг'},'л':{ru:'л',uz:'l',uzc:'л'},'компл':{ru:'компл',uz:'kompl',uzc:'компл'}};
+  const un = u => (U[u] || {})[S.lang] || u;
+  const acts = o.actions.map(a => a === 'ship' && S.shipFor === o.id && S.items.length ? `
+      <div class="sheet"><div class="h">${T().act.ship}</div><div class="mute">${T().shipItems}</div>
+        ${S.items.map(it => `<div class="li" style="align-items:center"><div class="grow"><b>${esc(it.name)}</b>
+          <div class="mute ${it.balance <= 0 ? 'bad' : ''}">${T().stockLeft}: ${+it.balance} ${un(it.unit)}</div></div>
+          <input class="shipQ" data-id="${it.id}" inputmode="decimal" placeholder="0" style="width:90px;text-align:center"> <span class="mute">${un(it.unit)}</span></div>`).join('')}
+        <label>${T().comment}</label><input id="shipCom" placeholder="${T().shipPh}">
+        <button class="btn" onclick="doShipItems(${o.id})">${T().confirm}</button>
+        <button class="btn sec" onclick="S.shipFor=null;render()">${T().cancel}</button></div>`
+    : a === 'ship' && S.shipFor === o.id ? `
       <div class="sheet"><div class="h">${T().act.ship}</div>
         <label>${T().qty}</label><input id="shipQty" inputmode="numeric" placeholder="20">
         <label>${T().comment}</label><input id="shipCom" placeholder="${T().shipPh}">
@@ -208,6 +218,12 @@ async function doAct(id, act) {
   if (!await confirmBox(T().act[act] + '?')) return;
   try { const r = await api(`/api/app/objects/${id}/action`, {method: 'POST', body: {act}});
         toast(r.message); await loadObjs(); render(); } catch (e) { toast(e.msg || T().err, true); }
+}
+async function doShipItems(id) {
+  const items = [...document.querySelectorAll('.shipQ')].map(i => ({item_id: +i.dataset.id, qty: parseFloat((i.value || '').replace(',', '.'))})).filter(x => x.qty > 0);
+  if (!items.length) return toast(T().qty, true);
+  try { const r = await api(`/api/app/objects/${id}/ship`, {method: 'POST', body: {items, comment: $('shipCom').value}});
+        S.shipFor = null; toast(r.message); await Promise.all([loadObjs(), loadItems()]); render(); } catch (e) { toast(e.msg || T().err, true); }
 }
 async function doShip(id) {
   const qty = parseInt(($('shipQty').value || '').replace(/\s/g, ''));
@@ -285,6 +301,7 @@ document.querySelectorAll('#tab button').forEach(b => b.onclick = () => setView(
 
 const loadObjs = async () => { S.objs = await api('/api/app/objects'); };
 const loadExps = async () => { S.exps = await api('/api/app/expenses'); };
+const loadItems = async () => { try { S.items = await api('/api/app/items'); } catch (e) { S.items = []; } };
 (async () => {
   const guess = ((TG && TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code) || 'ru').startsWith('uz') ? 'uz' : 'ru';
   S.lang = guess;
@@ -295,7 +312,7 @@ const loadExps = async () => { S.exps = await api('/api/app/expenses'); };
       await api('/api/app/admin-login', {method: 'POST'});
       location.replace('/'); return;
     }
-    await Promise.all([loadObjs(), loadExps()]); setView('objects');
+    await Promise.all([loadObjs(), loadExps(), loadItems()]); setView('objects');
   } catch (e) {
     $('root').innerHTML = `<div class="center"><div><div style="font-size:48px">🔒</div><h3>${T().noAccess}</h3><p class="mute" style="margin-top:8px">${T().noAccessTxt}</p></div></div>`;
   }

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block toptitle %}Склад{% endblock %}
+{% block content %}
+{% macro q(v, u) %}{{ '%g'|format(v) }} {{ u }}{% endmacro %}
+
+<div class="grid2">
+  <div class="tile"><small>Позиций</small><b>{{ items|length }}</b></div>
+  <div class="tile"><small>На сумму (по закупке)</small><b>{{ stock_value|money }}</b></div>
+</div>
+{% if low %}<div class="card" style="border-color:#7c2d12"><b class="bad">⚠️ Заканчивается:</b>
+  {% for it in low %}<div class="mute">{{ it.name }} — <b class="bad">{{ q(it.balance, it.unit) }}</b> (мин. {{ q(it.min_qty, it.unit) }})</div>{% endfor %}</div>{% endif %}
+
+<div class="card">
+  <div class="row between"><div class="h" style="margin:0">📦 Остатки</div>
+    {% if sel %}<a href="/stock" class="btn sec sm">Все движения</a>{% endif %}</div>
+  {% for it in items %}
+  <div class="li">
+    <div class="grow">
+      <a href="/stock?item={{ it.id }}" style="color:var(--ink);font-weight:700">{{ it.name }}</a>{% if it.is_panel %} <span class="mute">☀ панели</span>{% endif %}
+      <div class="mute">{% if it.avg_cost %}≈ {{ it.avg_cost|money }} за {{ it.unit }}{% else %}цена не указана{% endif %}{% if it.min_qty %} · мин. {{ q(it.min_qty, it.unit) }}{% endif %}</div>
+      <details class="edit"><summary>изменить</summary>
+        <form method="post" action="/stock/items/{{ it.id }}" style="margin-top:6px">
+          <div class="form2">
+            <div><label>Название</label><input name="name" value="{{ it.name }}"></div>
+            <div><label>Ед.</label><select name="unit">{% for u in UNITS %}<option {{ 'selected' if u == it.unit }}>{{ u }}</option>{% endfor %}</select></div>
+            <div><label>Мин. остаток (предупреждение)</label><input name="min_qty" inputmode="decimal" value="{{ '%g'|format(it.min_qty or 0) }}"></div>
+            <div><label>Это солнечные панели?</label><select name="is_panel"><option value="1" {{ 'selected' if it.is_panel }}>Да</option><option value="0" {{ 'selected' if not it.is_panel }}>Нет</option></select></div>
+          </div>
+          <div class="row" style="margin-top:10px"><button class="btn sm">Сохранить</button>
+            <button class="btn red sm" name="active" value="0" onclick="return confirm('Скрыть товар из списка? История сохранится.')">Скрыть</button></div>
+        </form>
+        <form method="post" action="/stock/adjust" style="margin-top:10px">
+          <input type="hidden" name="item_id" value="{{ it.id }}">
+          <label>Инвентаризация: фактический остаток</label>
+          <div class="row" style="flex-wrap:nowrap"><input name="actual" inputmode="decimal" placeholder="{{ '%g'|format(it.balance) }}">
+            <input name="comment" placeholder="Причина"><button class="btn sec sm">OK</button></div>
+        </form>
+      </details>
+    </div>
+    <b class="{{ 'bad' if it.balance < 0 or it.low }}" style="white-space:nowrap">{{ q(it.balance, it.unit) }}</b>
+  </div>
+  {% else %}<div class="mute" style="padding:8px 0">Товаров пока нет — добавьте первый ниже.</div>{% endfor %}
+</div>
+
+{% if items %}
+<div class="card">
+  <div class="h">➕ Приход на склад</div>
+  <form method="post" action="/stock/in">
+    <label>Товар</label>
+    <select name="item_id" required>{% for it in items %}<option value="{{ it.id }}">{{ it.name }} ({{ it.unit }})</option>{% endfor %}</select>
+    <div class="form2">
+      <div><label>Количество</label><input name="qty" inputmode="decimal" required></div>
+      <div><label>Цена за единицу (необязательно)</label>
+        <div class="row" style="flex-wrap:nowrap"><input name="price" inputmode="decimal" placeholder="12 000">
+          <select name="currency" style="width:90px"><option value="UZS">сум</option><option value="USD">$</option></select></div></div>
+    </div>
+    <label>Поставщик / комментарий</label><input name="comment">
+    <button class="btn wide" style="margin-top:12px">Принять на склад</button>
+  </form>
+</div>
+{% endif %}
+
+<details class="card add"><summary>＋ Новый товар</summary>
+  <form method="post" action="/stock/items">
+    <div class="form2">
+      <div><label>Название</label><input name="name" placeholder="Кабель 6 мм" required></div>
+      <div><label>Единица</label><select name="unit">{% for u in UNITS %}<option>{{ u }}</option>{% endfor %}</select></div>
+      <div><label>Мин. остаток (необязательно)</label><input name="min_qty" inputmode="decimal" placeholder="0"></div>
+    </div>
+    <button class="btn wide" style="margin-top:12px">Добавить товар</button>
+    <p class="mute" style="margin-top:6px">Товары с «панель/panel» в названии считаются как солнечные панели.</p>
+  </form>
+</details>
+
+<div class="card">
+  <div class="h">🕘 {{ 'История: ' ~ sel.name if sel else 'Последние движения' }}</div>
+  {% for m in moves %}
+  <div class="li">
+    <div class="grow">
+      <b class="{{ 'ok' if m.qty > 0 else '' }}">{{ '+' if m.qty > 0 }}{{ q(m.qty, m.unit) }}</b> · {{ m.item_name }}
+      <div class="mute">{{ m.created_at }} · {{ {'in':'Приход','out':'Отгрузка','return':'Возврат','adjust':'Инвентаризация'}[m.kind] }}
+        {% if m.object_id %} · <a href="/objects/{{ m.object_id }}">#{{ m.object_id }} {{ m.client_name or '' }}</a>{% endif %}
+        · {{ m.user_name or 'Руководитель' }}{% if m.price %} · {{ m.price|cm(m.currency) }}/ед.{% endif %}{% if m.comment %} · {{ m.comment }}{% endif %}</div>
+    </div>
+    <form method="post" action="/stock/moves/{{ m.id }}/delete" onsubmit="return confirm('Удалить эту запись? Остаток пересчитается.')"><button class="btn red sm">✕</button></form>
+  </div>
+  {% else %}<div class="mute" style="padding:8px 0">Движений пока нет</div>{% endfor %}
+</div>
+{% endblock %}

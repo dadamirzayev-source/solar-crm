@@ -51,6 +51,7 @@ def create_app(lifespan, get_bot):
     tpl.env.filters["money"] = botmod.money
     tpl.env.filters["cm"] = lambda v, cur="UZS": botmod.cmoney(v, cur)  # сумма в валюте: $ или сум
     tpl.env.globals["rate"] = rates.info
+    tpl.env.globals["UNITS"] = db.UNITS
     tpl.env.globals.update(STATUSES=db.STATUSES, KINDS=db.KINDS, CATEGORIES=db.CATEGORIES)
 
     def render(request, name, **ctx):
@@ -175,7 +176,7 @@ def create_app(lifespan, get_bot):
             by_team[key] = by_team.get(key, 0) + e["amount"]
         acts = [(a, botmod.action_label("ru", a)) for a in botmod.available_actions(o, {}, True) if a != "ship"]
         return render(request, "object.html", o=o, payments=db.payments(oid), exps=exps,
-                      shipments=db.shipments(oid),
+                      shipments=db.shipments(oid), materials=db.object_materials(oid), stock_items=db.list_items(),
                       by_team=by_team, acts=acts, teams=teams_by_kind(),
                       all_teams=db.list_teams(active=False))
 
@@ -265,6 +266,82 @@ def create_app(lifespan, get_bot):
         e = db.get_expense(eid)
         db.delete_expense(eid)
         return back(f"/objects/{e['object_id']}#expenses" if e else "/")
+
+    # ---------- склад ----------
+    @r.get("/stock")
+    async def stock_page(request: Request, item: int = 0):
+        items = db.list_items()
+        value = sum(max(it["balance"], 0) * (it["avg_cost"] or 0) for it in items)
+        return render(request, "stock.html", items=items, low=[it for it in items if it["low"] or it["balance"] < 0],
+                      moves=db.list_moves(150, item or None), sel=db.get_item(item) if item else None, stock_value=value)
+
+    @r.post("/stock/items")
+    async def stock_new_item(request: Request, name: str = Form(...), unit: str = Form("шт"), min_qty: str = Form("")):
+        if name.strip():
+            db.create_item(name, unit, num(min_qty))
+            flash(request, f"Товар «{name.strip()}» добавлен")
+        return back("/stock")
+
+    @r.post("/stock/items/{iid}")
+    async def stock_edit_item(request: Request, iid: int):
+        f = await request.form()
+        upd = {}
+        if f.get("name", "").strip():
+            upd["name"] = f["name"].strip()
+        if f.get("unit") in db.UNITS:
+            upd["unit"] = f["unit"]
+        if "min_qty" in f:
+            upd["min_qty"] = num(f.get("min_qty"))
+        if f.get("is_panel") in ("0", "1"):
+            upd["is_panel"] = int(f["is_panel"])
+        if f.get("active") == "0":
+            upd["active"] = 0
+        if upd:
+            db.update_item(iid, **upd)
+        flash(request, "Сохранено")
+        return back("/stock")
+
+    @r.post("/stock/in")
+    async def stock_in(request: Request, item_id: int = Form(...), qty: str = Form(...), price: str = Form(""),
+                       currency: str = Form("UZS"), comment: str = Form("")):
+        qv = num(qty)
+        # для цен за единицу валюту выбирают явно (12 000 сум за метр — это не доллары)
+        p = num(price.replace("$", "")) if price.strip() else None
+        cur = "USD" if "$" in price or currency == "USD" else "UZS"
+        if qv > 0:
+            db.add_move(item_id, qv, "in", price=p or None, currency=cur if p else None, comment=comment.strip())
+            it = db.get_item(item_id)
+            flash(request, f"Принято: {it['name']} +{qv:g} {it['unit']} (остаток {it['balance']:g})")
+        return back("/stock")
+
+    @r.post("/stock/adjust")
+    async def stock_adjust(request: Request, item_id: int = Form(...), actual: str = Form(...), comment: str = Form("")):
+        it = db.get_item(item_id)
+        if it and str(actual).strip():
+            diff = num(actual) - it["balance"]
+            if diff:
+                db.add_move(item_id, diff, "adjust", comment=comment.strip() or "Инвентаризация")
+            flash(request, f"{it['name']}: остаток {num(actual):g} {it['unit']}")
+        return back("/stock")
+
+    @r.post("/stock/moves/{mid}/delete")
+    async def stock_del_move(request: Request, mid: int):
+        m = db.delete_move(mid)
+        ref = request.headers.get("referer", "")
+        return back(f"/objects/{m['object_id']}#materials" if m and m["object_id"] and "/objects/" in ref else "/stock")
+
+    @r.post("/objects/{oid}/materials")
+    async def object_materials(request: Request, oid: int):
+        f = await request.form()
+        kind = f.get("kind", "out")
+        iid, qv = int(f.get("item_id") or 0), num(f.get("qty"))
+        if iid and qv > 0:
+            if kind == "return":
+                db.add_move(iid, qv, "return", object_id=oid, comment=f.get("comment", "").strip())
+                flash(request, "Возврат на склад сохранён")
+            else:
+                flash(request, await botmod.apply_shipment(get_bot(), oid, [(iid, qv)], comment=f.get("comment", "").strip()))
+        return back(f"/objects/{oid}#materials")
 
     # ---------- бригады ----------
     @r.get("/teams")

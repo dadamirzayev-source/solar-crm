@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS expenses(
 CREATE TABLE IF NOT EXISTS shipments(
   id INTEGER PRIMARY KEY, object_id INTEGER REFERENCES objects(id) ON DELETE CASCADE,
   qty INTEGER NOT NULL, comment TEXT, user_id INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS items(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, unit TEXT DEFAULT 'шт', min_qty REAL DEFAULT 0,
+  is_panel INTEGER DEFAULT 0, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS stock_moves(
+  id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES items(id), qty REAL NOT NULL,
+  kind TEXT NOT NULL, object_id INTEGER REFERENCES objects(id) ON DELETE SET NULL,
+  price REAL, currency TEXT, rate REAL, unit_cost_uzs REAL, user_id INTEGER, comment TEXT, created_at TEXT);
+CREATE INDEX IF NOT EXISTS ix_moves_item ON stock_moves(item_id);
+CREATE INDEX IF NOT EXISTS ix_moves_obj ON stock_moves(object_id);
 CREATE INDEX IF NOT EXISTS ix_exp_obj ON expenses(object_id);
 CREATE INDEX IF NOT EXISTS ix_pay_obj ON payments(object_id);
 """
@@ -199,7 +208,11 @@ SELECT o.*,
                              ELSE p.amount * p.rate END)
             FROM payments p WHERE p.object_id=o.id),0) AS paid,
   COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.object_id=o.id),0) AS spent,
-  COALESCE((SELECT SUM(qty) FROM shipments s WHERE s.object_id=o.id),0) AS shipped_qty,
+  COALESCE((SELECT SUM(qty) FROM shipments s WHERE s.object_id=o.id),0)
+  + COALESCE((SELECT -SUM(m.qty) FROM stock_moves m JOIN items i ON i.id=m.item_id
+              WHERE m.object_id=o.id AND i.is_panel=1 AND m.kind IN ('out','return')),0) AS shipped_qty,
+  COALESCE((SELECT -SUM(m.qty * COALESCE(m.unit_cost_uzs,0)) FROM stock_moves m
+            WHERE m.object_id=o.id AND m.kind IN ('out','return')),0) AS materials,
   wt.name AS welding_team, et.name AS electric_team, st.name AS supply_team
 FROM objects o
 LEFT JOIN teams wt ON wt.id=o.welding_team_id
@@ -213,7 +226,8 @@ def _finish(o):
         cur = o.get("currency") or "UZS"
         o["currency"] = cur
         o["debt"] = (o["price"] or 0) - (o["paid"] or 0)                       # в валюте договора
-        o["spent_cur"] = rates.convert(o["spent"], "UZS", cur)                  # расходы всегда в сумах
+        o["materials"] = o.get("materials") or 0                                 # материалы со склада, сум
+        o["spent_cur"] = rates.convert(o["spent"] + o["materials"], "UZS", cur)  # расходы + материалы
         o["profit"] = (o["price"] or 0) - o["spent_cur"]                        # в валюте договора
         # для общих итогов всё в сумах по текущему курсу
         o["price_uzs"] = rates.to_uzs(o["price"], cur)
@@ -305,6 +319,82 @@ def delete_shipment(sid):
     return s
 
 
+# ---------- склад ----------
+UNITS = ["шт", "м", "кг", "л", "компл"]
+
+
+def create_item(name, unit="шт", min_qty=0, is_panel=None):
+    if is_panel is None:  # «панель/panel» в названии — считаем как солнечные панели
+        is_panel = 1 if any(w in name.lower() for w in ("панел", "panel")) else 0
+    return ex("INSERT INTO items(name,unit,min_qty,is_panel) VALUES(?,?,?,?)",
+              (name.strip(), unit if unit in UNITS else "шт", min_qty or 0, int(bool(is_panel))))
+
+
+def update_item(iid, **kw):
+    ex(f"UPDATE items SET {', '.join(k + '=?' for k in kw)} WHERE id=?", list(kw.values()) + [iid])
+
+
+def get_item(iid):
+    return q1(ITEMS_SELECT + " WHERE i.id=? GROUP BY i.id", (iid,))
+
+
+ITEMS_SELECT = """
+SELECT i.*, COALESCE(SUM(m.qty),0) AS balance,
+  (SELECT SUM(m2.qty * m2.price * CASE WHEN m2.currency='USD' THEN m2.rate ELSE 1 END) / NULLIF(SUM(m2.qty),0)
+     FROM stock_moves m2 WHERE m2.item_id=i.id AND m2.kind='in' AND m2.price>0) AS avg_cost
+FROM items i LEFT JOIN stock_moves m ON m.item_id=i.id
+"""
+
+
+def list_items(active=True):
+    rows = q(ITEMS_SELECT + (" WHERE i.active=1" if active else "") + " GROUP BY i.id ORDER BY i.name")
+    for r in rows:
+        r["low"] = r["min_qty"] and r["balance"] <= r["min_qty"]
+    return rows
+
+
+def add_move(item_id, qty, kind, object_id=None, price=None, currency=None, user_id=None, comment=""):
+    """qty со знаком: приход +, отгрузка −, возврат +, корректировка ±.
+    Для отгрузки/возврата запоминаем себестоимость единицы на момент операции."""
+    unit_cost = None
+    if kind in ("out", "return"):
+        it = get_item(item_id)
+        unit_cost = (it or {}).get("avg_cost") or 0
+    mid = ex("INSERT INTO stock_moves(item_id,qty,kind,object_id,price,currency,rate,unit_cost_uzs,user_id,comment,created_at) "
+             "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+             (item_id, qty, kind, object_id, price, currency, rates.get(), unit_cost, user_id, comment, now()))
+    if kind == "out" and object_id:
+        ex("UPDATE objects SET shipped_at=? WHERE id=? AND shipped_at IS NULL", (now(), object_id))
+    return mid
+
+
+MOVES_SELECT = """
+SELECT m.*, i.name AS item_name, i.unit, u.name AS user_name, o.client_name
+FROM stock_moves m JOIN items i ON i.id=m.item_id
+LEFT JOIN users u ON u.id=m.user_id LEFT JOIN objects o ON o.id=m.object_id
+"""
+
+
+def list_moves(limit=100, item_id=None):
+    if item_id:
+        return q(MOVES_SELECT + " WHERE m.item_id=? ORDER BY m.id DESC LIMIT ?", (item_id, limit))
+    return q(MOVES_SELECT + " ORDER BY m.id DESC LIMIT ?", (limit,))
+
+
+def object_materials(oid):
+    return q(MOVES_SELECT + " WHERE m.object_id=? AND m.kind IN ('out','return') ORDER BY m.id", (oid,))
+
+
+def get_move(mid):
+    return q1(MOVES_SELECT + " WHERE m.id=?", (mid,))
+
+
+def delete_move(mid):
+    m = get_move(mid)
+    ex("DELETE FROM stock_moves WHERE id=?", (mid,))
+    return m
+
+
 # ---------- оплаты ----------
 def add_payment(oid, amount, note, paid_at=None, currency="UZS"):
     return ex("INSERT INTO payments(object_id,amount,note,paid_at,currency,rate) VALUES(?,?,?,?,?,?)",
@@ -378,6 +468,7 @@ def totals(objs):
         "paid": sum(o["paid_uzs"] for o in objs),
         "debt": sum(max(o["debt_uzs"], 0) for o in objs),
         "spent": sum(o["spent"] for o in objs),
-        "profit": sum(o["price_uzs"] - o["spent"] for o in objs),
+        "profit": sum(o["price_uzs"] - o["spent"] - o["materials"] for o in objs),
+        "materials": sum(o["materials"] for o in objs),
         "kw": sum(o["kw"] or 0 for o in objs),
     }

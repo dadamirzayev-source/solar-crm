@@ -130,6 +130,30 @@ T = {
     "loc_pick": ("📍 К какому объекту привязать эту точку?", "📍 Bu nuqtani qaysi obyektga biriktiramiz?",
                  "📍 Бу нуқтани қайси объектга бириктирамиз?"),
     "loc_saved": ("✅ Локация сохранена: {obj}", "✅ Joylashuv saqlandi: {obj}", "✅ Жойлашув сақланди: {obj}"),
+    "btn_stock": ("📦 Склад", "📦 Ombor", "📦 Омбор"),
+    "stock_title": ("📦 Остатки на складе", "📦 Ombordagi qoldiq", "📦 Омбордаги қолдиқ"),
+    "stock_empty": ("Склад пуст. Руководитель добавляет товары в панели («📦 Склад»).",
+                    "Ombor bo'sh. Rahbar tovarlarni panelda qo'shadi («📦 Ombor»).",
+                    "Омбор бўш. Раҳбар товарларни панелда қўшади («📦 Омбор»)."),
+    "ship_pick": ("🚚 {obj}\nВыберите товар и укажите количество. Когда всё — «✅ Готово».",
+                  "🚚 {obj}\nTovarni tanlang va sonini kiriting. Tugagach — «✅ Tayyor».",
+                  "🚚 {obj}\nТоварни танланг ва сонини киритинг. Тугагач — «✅ Тайёр»."),
+    "ship_cart": ("В отгрузке:", "Jo'natishda:", "Жўнатишда:"),
+    "ship_item_qty": ("{item}: сколько {unit}? (на складе {bal})", "{item}: necha {unit}? (omborda {bal})",
+                      "{item}: неча {unit}? (омборда {bal})"),
+    "btn_done": ("✅ Готово", "✅ Tayyor", "✅ Тайёр"),
+    "btn_clear": ("🗑 Очистить", "🗑 Tozalash", "🗑 Тозалаш"),
+    "ship_empty_cart": ("Добавьте хотя бы один товар", "Kamida bitta tovar qo'shing", "Камида битта товар қўшинг"),
+    "ship_minus": ("⚠️ На складе будет минус: {item} ({bal})", "⚠️ Omborda minus bo'ladi: {item} ({bal})",
+                   "⚠️ Омборда минус бўлади: {item} ({bal})"),
+    "n_shipped_items": ("🚚 Отгрузка на объект {obj}\nОтгрузил: {actor}\n{lines}{comment}",
+                        "🚚 {obj} obyektiga jo'natildi\nJo'natdi: {actor}\n{lines}{comment}",
+                        "🚚 {obj} объектига жўнатилди\nЖўнатди: {actor}\n{lines}{comment}"),
+    "res_shipped_items": ("Отгрузка сохранена ({n} поз.), сварщики и руководитель уведомлены",
+                          "Jo'natish saqlandi ({n} xil), payvandchilar va rahbarga xabar yuborildi",
+                          "Жўнатиш сақланди ({n} хил), пайвандчилар ва раҳбарга хабар юборилди"),
+    "low_stock": ("⚠️ Заканчивается на складе: {item} — осталось {bal}", "⚠️ Omborda tugayapti: {item} — qoldi {bal}",
+                  "⚠️ Омборда тугаяпти: {item} — қолди {bal}"),
     "btn_mark_closed": ("🏁 Отметить «Сдан»", "🏁 «Topshirildi» deb belgilash", "🏁 «Топширилди» деб белгилаш"),
     "n_new_object": ("🆕 Новый объект {obj}\n📞 {phone}\n⚡ {kw}", "🆕 Yangi obyekt {obj}\n📞 {phone}\n⚡ {kw}",
                      "🆕 Янги объект {obj}\n📞 {phone}\n⚡ {kw}"),
@@ -161,7 +185,15 @@ CATEGORY_TR = {
     "Прочее": ("Прочее", "Boshqa", "Бошқа"),
 }
 
+UNIT_TR = {"шт": ("шт", "dona", "дона"), "м": ("м", "m", "м"), "кг": ("кг", "kg", "кг"),
+           "л": ("л", "l", "л"), "компл": ("компл", "kompl", "компл")}
+
 _IDX = {"ru": 0, "uz": 1, "uzc": 2}
+
+
+def unit(lang, u):
+    tr = UNIT_TR.get(u)
+    return tr[_IDX.get(lang, 0)] if tr else (u or "")
 
 
 def t(lang, key, **kw):

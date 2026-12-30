@@ -23,7 +23,7 @@
   <div class="tile"><small>Договор{% if C == 'USD' %} ($){% endif %}</small><b>{{ o.price|cm(C) }}</b></div>
   <div class="tile"><small>Оплачено</small><b class="ok">{{ o.paid|cm(C) }}</b></div>
   <div class="tile"><small>Долг клиента</small><b class="{{ 'bad' if o.debt > 0 }}">{{ o.debt|cm(C) }}</b></div>
-  <div class="tile"><small>Расходы</small><b>{{ o.spent|money }}</b></div>
+  <div class="tile"><small>Расходы{% if o.materials %} + материалы{% endif %}</small><b>{{ (o.spent + o.materials)|money }}</b></div>
 </div>
 <div class="bar"><div style="width:{{ [pct, 100]|min }}%"></div></div>
 <div class="row between mute" style="margin:6px 2px 12px"><span>Оплачено {{ pct }}%</span><span>Договор − расходы: <b style="color:var(--ink)">{{ o.profit|cm(C) }}</b></span></div>
@@ -54,26 +54,35 @@
     <div><b>Сдача клиенту</b><small>Руководитель{% if o.closed_at %} · {{ o.closed_at }}{% endif %}</small></div></div>
 </div>
 
-<div class="card" id="shipments">
-  <div class="row between"><div class="h" style="margin:0">🚚 Отгрузки панелей</div><b>{{ o.shipped_qty }} шт.</b></div>
-  {% for sh in shipments %}
+<div class="card" id="materials">
+  <div class="row between"><div class="h" style="margin:0">📦 Материалы со склада</div>{% if o.materials %}<b>{{ o.materials|money }}</b>{% endif %}</div>
+  {% for m in materials %}
   <div class="li">
-    <div class="grow"><b>{{ sh.qty }} шт.</b> · {{ sh.user_name or 'Руководитель' }}<div class="mute">{{ sh.created_at }}{% if sh.comment %} · {{ sh.comment }}{% endif %}</div></div>
-    <form method="post" action="/shipments/{{ sh.id }}/delete" onsubmit="return confirm('Удалить отгрузку?')"><button class="btn red sm">✕</button></form>
+    <div class="grow"><b>{{ m.item_name }}</b> — {{ '%g'|format(-m.qty if m.kind == 'out' else m.qty) }} {{ m.unit }}{% if m.kind == 'return' %} <span class="ok">возврат</span>{% endif %}
+      <div class="mute">{{ m.created_at }} · {{ m.user_name or 'Руководитель' }}{% if m.unit_cost_uzs %} · {{ (m.unit_cost_uzs * (-m.qty))|money }}{% endif %}{% if m.comment %} · {{ m.comment }}{% endif %}</div></div>
+    <form method="post" action="/stock/moves/{{ m.id }}/delete" onsubmit="return confirm('Удалить запись? Склад пересчитается.')"><button class="btn red sm">✕</button></form>
   </div>
-  {% else %}<div class="mute" style="padding:8px 0">Отгрузок пока не было</div>{% endfor %}
-  {% if o.status != 'closed' %}
-  <details class="add"><summary>＋ Отгрузить панели</summary>
-    <form method="post" action="/objects/{{ o.id }}/shipments">
+  {% endfor %}
+  {% for sh in shipments %}
+  <div class="li"><div class="grow"><b>Панели</b> — {{ sh.qty }} шт. <span class="mute">(старая запись)</span>
+    <div class="mute">{{ sh.created_at }} · {{ sh.user_name or 'Руководитель' }}{% if sh.comment %} · {{ sh.comment }}{% endif %}</div></div>
+    <form method="post" action="/shipments/{{ sh.id }}/delete" onsubmit="return confirm('Удалить?')"><button class="btn red sm">✕</button></form></div>
+  {% endfor %}
+  {% if not materials and not shipments %}<div class="mute" style="padding:8px 0">Со склада ещё ничего не отгружено</div>{% endif %}
+  {% if o.status != 'closed' and stock_items %}
+  <details class="add"><summary>＋ Отгрузить / вернуть</summary>
+    <form method="post" action="/objects/{{ o.id }}/materials">
+      <label>Товар</label>
+      <select name="item_id">{% for it in stock_items %}<option value="{{ it.id }}">{{ it.name }} — на складе {{ '%g'|format(it.balance) }} {{ it.unit }}</option>{% endfor %}</select>
       <div class="form2">
-        <div><label>Количество, шт.</label><input name="qty" inputmode="numeric" required></div>
-        <div><label>Комментарий</label><input name="comment" placeholder="Модель, машина…"></div>
+        <div><label>Количество</label><input name="qty" inputmode="decimal" required></div>
+        <div><label>Действие</label><select name="kind"><option value="out">🚚 Отгрузить на объект</option><option value="return">↩️ Вернуть на склад</option></select></div>
       </div>
-      <button class="btn wide" style="margin-top:12px">🚚 Отгрузить</button>
-      <p class="mute" style="margin-top:6px">Сварщики объекта получат уведомление в боте.</p>
+      <label>Комментарий</label><input name="comment">
+      <button class="btn wide" style="margin-top:12px">Сохранить</button>
     </form>
   </details>
-  {% endif %}
+  {% elif not stock_items %}<p class="mute" style="margin-top:6px">Добавьте товары во вкладке «📦 Склад».</p>{% endif %}
 </div>
 
 <div class="card" id="payments">
